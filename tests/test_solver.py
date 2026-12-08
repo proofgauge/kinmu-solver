@@ -108,8 +108,8 @@ def test_infeasible_month_is_reported_with_minimum_violations():
     assert hard, "relaxed plan must show what had to break"
 
 
-def test_previous_month_tail_is_respected(demo_cfg):
+def test_previous_month_tail_is_respected(demo_solution):
     # 石川さんは前月末が「日・準・準」。1/1 に日勤・深夜は勤務間隔/夜勤後休息で不可。
-    r = solve(demo_cfg, time_limit=5)
+    demo_cfg, r, _ = demo_solution
     st = demo_cfg.staff_by_key("石川 由紀")
     assert r.roster[st.id][0] not in ("日", "深")

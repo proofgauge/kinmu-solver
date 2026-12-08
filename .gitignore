@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# local copies of third-party source documents (used only to verify quotes; not redistributed)
+refs/
+out/
+result/
+*.egg-info/
+build/
+dist/
+.DS_Store

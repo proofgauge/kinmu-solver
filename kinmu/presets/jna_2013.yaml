@@ -1,0 +1,108 @@
+# 日本看護協会「看護職の夜勤・交代制勤務に関するガイドライン」(2013年2月) 第4章 Ⅲ A「勤務編成の基準」
+# kind: guideline = 推奨（法的義務ではない）。ガイドライン自身が「すべての項目を一度に満たさなければ
+# ならないということではありません」（冊子p.35）と述べているため、施設ごとに level を変えてよい。
+sources:
+  jna2013:
+    title: 日本看護協会『看護職の夜勤・交代制勤務に関するガイドライン』(2013年2月 第1版)
+    url: https://www.nurse.or.jp/nursing/home/publication/pdf/guideline/yakin_guideline.pdf
+    accessed: "2026-12-08"
+    kind: guideline
+  jna_faq:
+    title: 日本看護協会「「ガイドライン」勤務表作成者のためのQ&A」（公式ページは現在削除。Internet Archive の 2019-07-23 保存版）
+    url: https://web.archive.org/web/20190723174647/https://www.nurse.or.jp/nursing/shuroanzen/yakinkotai/guideline/faq/index.html
+    accessed: "2026-12-08"
+    kind: guideline
+rules:
+  - id: jna-k1-rest-11h
+    type: min_rest_hours
+    hours: 11
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "第4章Ⅲ A 勤務編成の基準 基準1 勤務間隔（冊子p.35, PDF p.18）", quote: "勤務と勤務の間隔は 11 時間以上あける。"}
+  - id: jna-k2-span-13h
+    type: shift_span_max
+    hours: 13
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準2 勤務の拘束時間（冊子p.35）", quote: "勤務の拘束時間は 13 時間以内とする。"}
+    note: シフト定義（始業〜終業）の検査。2交代の16時間夜勤はこの基準を満たさない。
+  - id: jna-k3-nights-3shift
+    type: shift_count
+    shifts: ["@night"]
+    max: 8
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準3 夜勤回数（冊子p.35）", quote: "夜勤回数は、３交代制勤務は月８回以内を基本とし、それ以外の交代制勤務は労働時間などに応じた回数とする。"}
+    note: 3交代制のみ。2交代制は数値の定めがないため、施設で shift_count を設定する（このプリセットを disabled にして上書き）。
+  - id: jna-k4-consec-nights
+    type: max_consecutive
+    shifts: ["@night"]
+    count: 2
+    chain_mode: either   # 解釈。adjacent_nights（ガイドライン図4-5どおり）/ through_ake（明けだけをはさむ）/ either（どちらか。既定）
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準4 夜勤の連続回数（冊子p.35）", quote: "夜勤の連続回数は、２連続（２回）までとする。", also: "解釈の根拠は docs/interpretations.yaml (I-b)"}
+    note: >-
+      「夜勤」はガイドラインの定義どおり 22時〜翌5時にかかる勤務（冊子p.42「基準4 解説」）。「連続」の数え方は解釈で、chain_mode で選べる。
+      adjacent_nights = 触れる夜（22:00〜翌5:00）が隣り合う勤務を連続とする（冊子の図4-5の読み）。
+      through_ake = 夜勤と夜勤の間が明け(role ake)だけなら連続とする（2交代の「入り明け入り明け」を2連続と呼ぶ現場の言い方）。
+      either = どちらかなら連続（厳しい側。既定）。
+  - id: jna-k5-consec-work
+    type: max_consecutive_work_days
+    days: 5
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準5 連続勤務日数（冊子p.35）", quote: "連続勤務日数は５日以内とする。"}
+  - id: jna-k6-night-break
+    type: break_minimum
+    shifts: ["@night"]
+    min_break: 60
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準6 休憩時間（冊子p.35）", quote: "休憩時間は、夜勤の途中で１時間以上、日勤時は労働時間の長さと労働負荷に応じた時間数を確保する。"}
+    note: シフト定義の検査（break_minutes）。日勤の休憩は数値がないため対象外。
+  - id: jna-k8-rest-after-2nights
+    type: rest_after_block
+    shifts: ["@night"]
+    min_block: 2
+    hours: 48
+    tolerance_minutes: 30   # 日本看護協会Q&Aが「47時間30分」を基準8を満たすものと解釈している（docs/interpretations.yaml I-e）
+    chain_mode: either
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準8 夜勤後の休息（冊子p.35）", quote: "夜勤後の休息について、２回連続夜勤後にはおおむね 48 時間以上を確保する。", also: "日本看護協会Q&A（jna_faq）勤務間隔と交代の方向 Q.4: 47時間30分を「満たすものと解釈」"}
+    note: 原文は「おおむね」。許容幅は tolerance_minutes（30分）。厳密にするなら 0 に。
+  - id: jna-k8-rest-after-1night
+    type: rest_after_block
+    shifts: ["@night"]
+    min_block: 1
+    max_block: 1
+    hours: 24
+    chain_mode: either
+    level: soft
+    weight: 3
+    basis: {kind: guideline, source: jna2013, section: "基準8 夜勤後の休息（冊子p.35）", quote: "１回の夜勤後についてもおおむね 24 時間以上を確保することが望ましい。"}
+    note: 「望ましい」のでソフト制約。
+  - id: jna-k9-weekend
+    type: weekend_off
+    min: 1
+    guard: jna_faq   # jna_faq（既定）/ calendar_days / adjacent_labels
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準9 週末の連続休日（冊子p.35）", quote: "少なくとも１カ月に１回は土曜・日曜ともに前後に夜勤のない休日をつくる。", also: "日本看護協会Q&A（jna_faq）勤務編成の基準について 基準9"}
+    note: >-
+      「前後に夜勤のない」の読みは guard で選べる。jna_faq（既定）= 日本看護協会Q&Aの説明どおり、土曜0:00〜月曜5:00に勤務がない
+      （金曜の準夜勤は土曜にかかるので不可、月曜の深夜勤は日曜の夜に出勤することになるので不可。金曜の深夜勤・月曜の準夜勤は可）。
+      calendar_days = 土日の暦日0:00〜24:00に勤務がないだけ。adjacent_labels = 暦日＋金曜・月曜に夜勤（22時〜5時にかかる勤務）がない（旧既定。Q&Aより厳しい）。
+  - id: jna-k10-forward-rotation
+    type: reverse_rotation
+    scope: adjacent_days   # 解釈。adjacent_days（既定）= 連続する日の勤務どうしだけ見る／within_reset = 間隔が reset_hours 未満なら休みをはさんでも見る
+    reset_hours: 48   # scope: within_reset のときだけ使う。ガイドライン冊子p.51「48時間以上…一つの目安」
+    roles: [day, evening, night]
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準10 交代の方向（冊子p.35）／解説（冊子p.51）", quote: "交代の方向は正循環の交代周期とする。", also: "解説: 「開始時刻を早くする勤務編成（逆循環）」。48時間以上の勤務間隔でリセット＝「一つの目安」（冊子p.51コラム）"}
+    note: >-
+      開始時刻が時計の上で早くなる並び（日→深夜→準夜、準夜→日勤など。3交代の日勤→準夜→深夜が正循環）を禁止する。
+      scope=adjacent_days（既定）は「連続する勤務日の開始時刻を遅く」（日本看護協会Q&A）の読みで、休みをはさむ並びは見ない。
+      scope=within_reset はガイドラインのコラム（48時間以上あければ逆循環でもリセット）の読みで、休みをはさんでも間隔が reset_hours 時間未満なら禁止する
+      （厳しく、3交代の人員が足りないと解けないことがある）。48時間はガイドライン自身が「明確な知見はない」とする目安。
+  - id: jna-k11-early-start
+    type: shift_start_not_before
+    not_before: "07:00"
+    roles: [early, day]
+    level: hard
+    basis: {kind: guideline, source: jna2013, section: "基準11 早出の始業時刻（冊子p.35）", quote: "夜勤・交代制勤務者の早出の始業時刻は７時より前を避ける。"}
+    note: シフト定義の検査。
+# 基準7（夜勤時の仮眠）は勤務表の記号からは判定できないため対象外。

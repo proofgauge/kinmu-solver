@@ -1,0 +1,7 @@
+# Grok Bot が自然文から作ったルール（例）。`kinmu validate-rules examples/rules_from_grok.yaml --ward examples/demo_ward/ward.yaml`
+rules:
+  - {id: nl-ake-off, type: next_day_must_be, after: ["@night"], allowed: ["@night", "@off"], level: hard, basis: {kind: facility}, text: 夜勤明けは必ず休み}
+  - {id: nl-suzuki-wed, type: unavailable, shifts: [準, 深], weekdays: [2], applies_to: {staff: [鈴木 千尋]}, level: hard, basis: {kind: facility}, text: 鈴木さんは水曜は日勤だけ}
+  - {id: nl-evening-5, type: shift_count, shifts: [準], max: 5, level: soft, weight: 10, basis: {kind: facility}, text: 準夜はなるべく月5回まで}
+questions:
+  - 「夜勤明け」は夜勤（準夜・深夜）の翌日と解釈し、夜勤が続く日は対象外にしました。これでよいですか？

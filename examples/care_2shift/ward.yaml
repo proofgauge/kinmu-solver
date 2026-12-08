@@ -1,0 +1,38 @@
+# 架空の介護施設（2交代・ユニット）。実在の人物・施設とは関係ありません。
+ward: 架空特養 さくらユニット（2交代）※架空のデータです
+month: 2027-02
+holidays: [2027-02-11, 2027-02-23]
+include: [lsa.yaml]
+shifts:
+  - {code: 早, name: 早番, start: "07:00", end: "16:00", break_minutes: 60, role: early}
+  - {code: 日, name: 日勤, start: "09:00", end: "18:00", break_minutes: 60, role: day}
+  - {code: 遅, name: 遅番, start: "11:00", end: "20:00", break_minutes: 60, role: late}
+  - {code: 夜, name: 夜勤, start: "16:30", end: "09:30", break_minutes: 120, role: long_night}
+  - {code: 明, name: 明け, kind: off, role: ake, counts_as_day_off: false}
+  - {code: 休, name: 公休, kind: off}
+coverage:
+  - {shift: 早, all: {min: 1, max: 1}}
+  - {shift: 日, all: {min: 1}}
+  - {shift: 遅, all: {min: 1, max: 1}}
+  - {shift: 夜, all: {min: 1, max: 1}}
+staff:
+  - {id: C01, name: 赤井 正, skills: [介護福祉士, リーダー]}
+  - {id: C02, name: 井上 友美, skills: [介護福祉士, リーダー]}
+  - {id: C03, name: 宇野 直子, skills: [介護福祉士]}
+  - {id: C04, name: 遠藤 翔, skills: [介護福祉士]}
+  - {id: C05, name: 岡田 里奈, skills: []}
+  - {id: C06, name: 金子 拓也, skills: [新人], requests: [{date: 2027-02-14, code: 休}]}
+  - {id: C08, name: 工藤 誠, skills: [介護福祉士]}
+  - {id: C07, name: 菊池 道子, employment: パート, skills: [介護福祉士], allowed_shifts: [早, 日]}
+rules:
+  - {id: fac-ake, type: next_day_must_be, after: [夜], allowed: [明], text: 夜勤の翌日は明け}
+  - {id: fac-after-ake, type: next_day_must_be, after: [明], allowed: [休, 夜], text: 明けの翌日は休みか夜勤}
+  - {id: fac-rest, type: min_rest_hours, hours: 11, text: 勤務間隔11時間以上（施設の取り決め）}
+  - {id: fac-consec, type: max_consecutive_work_days, days: 5}
+  - {id: fac-nights, type: shift_count, shifts: [夜], max: 6, applies_to: {employment: [常勤]}}
+  - {id: fac-night-consec, type: max_consecutive, shifts: ["@night"], count: 2}
+  - {id: fac-daysoff, type: days_off, codes: [休], min: 8, applies_to: {employment: [常勤]}}
+  - {id: fac-newbie, type: unavailable, shifts: [夜], applies_to: {skills_any: [新人]}, text: 新人は夜勤なし}
+  - {id: fac-part, type: shift_count, shifts: ["@work"], max: 12, applies_to: {employment: [パート]}}
+  - {id: fac-weekend, type: weekend_off, min: 1, guard: calendar_days}
+  - {id: fac-fair, type: fairness, shifts: [夜], weight: 20, applies_to: {skills_none: [新人], employment: [常勤]}}

@@ -1,0 +1,157 @@
+# 解釈の一覧と根拠（機械可読）。README の表と docs/SOURCES.md の元データ。
+# tests/test_interpretations.py が、各 evidence の quote が refs/ の本文コピーに一字一句あること、
+# default が実際のプリセットの値と一致することを確認する（refs/ は配布しない）。
+#
+# status:
+#   verbatim     原文の文言どおり（解釈なし）
+#   confirmed    解釈を公開資料で確認できた（既定を維持）
+#   changed      公開資料と食い違ったので既定を直した
+#   configurable 公開資料で決着しなかった。施設が選べる選択肢にして、既定は解釈と明記
+refs:  # 本文コピー（refs/ 配下）
+  jna_guideline: jna_raw.txt
+  jna_layout: jna.txt   # 同じPDFのレイアウト保持版（コラムなど段組みの箇所の照合用）
+  jna_faq: web/faq_2019.txt
+  hoihatsu_r8: hoihatsu_r8.txt
+  giigi_shaho: web/shaho_giigi.txt
+  hokkaido_r8: web/hokkaido_r8.txt
+urls:
+  jna_guideline: https://www.nurse.or.jp/nursing/home/publication/pdf/guideline/yakin_guideline.pdf
+  jna_faq: https://web.archive.org/web/20190723174647/https://www.nurse.or.jp/nursing/shuroanzen/yakinkotai/guideline/faq/index.html
+  hoihatsu_r8: https://www.mhlw.go.jp/content/12400000/001776040.pdf
+  giigi_shaho: https://www.shaho.co.jp/wp-content/uploads/2026/07/130517_080728_01.pdf
+  hokkaido_r8: https://kouseikyoku.mhlw.go.jp/hokkaido/000499928.pdf
+interpretations:
+  - id: I-a
+    title: 「土曜・日曜ともに前後に夜勤のない休日」の読み
+    rule: jna-k9-weekend
+    option: guard
+    status: changed
+    default: jna_faq
+    alternatives:
+      jna_faq: 土曜0:00〜月曜5:00に勤務がない（日本看護協会Q&Aの説明どおり）
+      calendar_days: 土日の暦日0:00〜24:00に勤務がないだけ
+      adjacent_labels: 暦日＋金曜・月曜に夜勤がない（旧既定。Q&Aより厳しい読み）
+    summary: >-
+      旧既定は「金曜と月曜に夜勤の勤務がない」だったが、日本看護協会のQ&Aは金曜の深夜勤・月曜の準夜勤を「可能」としており、
+      旧既定は厳しすぎた。Q&Aの説明どおりに直し、旧読みは adjacent_labels として残した。
+    evidence:
+      - source: jna_faq
+        section: 「ガイドライン」勤務表作成者のためのQ&A／勤務編成の基準について Q.1（基準9）
+        quote: 土曜日の午前0時から24時、日曜日の午前0時から24時にかかる夜勤が組まれていないシフトのことです。
+      - source: jna_faq
+        section: 同 A.1
+        quote: たとえば、3交代では金曜日の準夜勤は終了時刻が土曜日にかかってしまうので「不可」で、可能なシフトは深夜勤または日勤に限定されます。
+      - source: jna_faq
+        section: 同 A.1
+        quote: 日曜日の休日の後、月曜日の深夜勤は午前0時に開始され日曜日の24時にはかかっていないとしても、日曜日の深夜に出勤することになるので「不可」で、可能なシフトは日勤または準夜勤と考えます。
+  - id: I-b
+    title: 「夜勤の連続回数」の数え方（夜勤と夜勤の間に明けだけがある場合）
+    rule: jna-k4-consec-nights, jna-k8-rest-after-2nights, jna-k8-rest-after-1night
+    option: chain_mode
+    status: configurable
+    default: either
+    alternatives:
+      adjacent_nights: 触れる夜（22:00〜翌5:00）が隣り合う夜勤を連続とする（ガイドライン図4-5の読み）
+      through_ake: 夜勤と夜勤の間が明け（role ake）だけなら連続とする（2交代の「入り明け入り明け」を連続と呼ぶ現場の言い方）
+      either: どちらかなら連続（厳しい側）
+    summary: >-
+      3交代（準夜→非番→深夜 など）は図4-5が adjacent_nights の読みを裏づける。2交代の「夜勤→明け→夜勤」を連続と数えるかは、
+      ガイドライン・Q&A・調査報告書のどれにも書かれておらず、公開資料では決着しなかった（現場の言い方が分かれる）。
+      そのため選択式にし、既定は厳しい側の either にした。
+    evidence:
+      - source: jna_guideline
+        section: 第4章Ⅲ A 基準4 解説 図4-5（冊子p.43）の注
+        quote: ※例4）は拘束時間13時間以内、勤務間隔が11時間以上あれば2回連続のパターンとして考えることが可能
+      - source: jna_guideline
+        section: 第4章Ⅲ A 基準4 解説（冊子p.43）
+        quote: 基本的に望ましいのは、「連続しない」ことですが
+  - id: I-c
+    title: 基準10「正循環」の実装
+    rule: jna-k10-forward-rotation
+    option: scope / reset_hours
+    status: confirmed
+    default: adjacent_days
+    alternatives:
+      adjacent_days: 連続する勤務日の勤務どうしで開始時刻が時計の上で早くなる並びを禁止（既定）
+      within_reset: 休みをはさんでも、間隔が reset_hours（既定48）時間未満なら禁止
+    summary: >-
+      旧実装は「深夜→翌日準夜」だけを禁止していた。方向は日本看護協会Q&Aと一致（確認）。ただし定義は「開始時刻を早くする並び」全般なので、
+      開始時刻の比較（日→深夜、準夜→日勤も含む）に一般化した。休みをはさんだ場合の扱いは資料に明確な基準がなく（コラムは48時間を
+      「一つの目安」とするのみ）、範囲を adjacent_days（既定）と within_reset から選べる。
+    evidence:
+      - source: jna_faq
+        section: 勤務間隔と交代の方向 Q.2 A.2
+        quote: これに逆らわずに連続する勤務日の勤務の開始時刻をより遅く設定するのが「正循環の交代周期」です。
+      - source: jna_faq
+        section: 職場のルール（作成基準）Q.2 A.2
+        quote: 避けるべき勤務パターン（例：日勤・深夜勤、業務開始時刻が早くなるローテーション）
+      - source: jna_guideline
+        section: 第4章Ⅲ A 基準10 解説（冊子p.51）
+        quote: 開始時刻を早くする勤務編成（逆循環）
+      - source: jna_guideline
+        ref: jna_layout
+        section: 同 コラム「逆循環のリセット」（冊子p.51）
+        quote: 48 時間以上の勤務間隔（休日）が確保されれば、逆循環でも生体リズムがリセットされるというのが一つの目安と考えられます。
+  - id: I-d1
+    title: 72時間の夜勤時間帯
+    rule: hoshu-72h
+    option: window
+    status: configurable
+    default: "16:00-08:00（通知の計算例。施設ごとに設定）"
+    alternatives:
+      window: 22:00〜5:00を含む連続16時間で、日勤帯との重なりが日勤帯の1/2以下になるよう施設が定める
+    summary: >-
+      通知は「各保険医療機関が定める…連続する16時間」と施設が決めると明記している。プリセットの 16:00-08:00 は例示にすぎないので、
+      検証（kinmu validate-rules）で「16時間・22時〜5時を含む」を満たさない窓はエラーにした。
+    evidence:
+      - source: hoihatsu_r8
+        section: 別添2 第2 4(3)ア
+        quote: 「夜勤」とは、各保険医療機関が定める午後 10 時から翌日の午前５時までの時間を含めた連続する 16 時間（以下「夜勤時間帯」という。）の間において、現に勤務することをいい
+  - id: I-d2
+    title: 72時間の計算に休憩・残業・申し送りを含めるか
+    rule: hoshu-72h
+    option: handover
+    status: confirmed
+    default: "休憩は含める／残業は含めない／申し送りは除かない（handover を設定したときだけ除く）"
+    alternatives:
+      handover_unset: 申し送り時間を除かない（既定）
+      handover_set: "handover: {minutes: N, shifts: [...]} で申し送った職員の申し送り時間を夜勤時間から除く（病棟全体・月単位で選択）"
+    summary: >-
+      休憩は含める（疑義解釈）、残業は含めない（所定の勤務時間で計算）、申し送りは除いても差し支えないが病棟全体・月単位で選ぶ、
+      がいずれも公開資料で確認できた。README の「休憩・申し送りは反映していない」は不正確だったので直した
+      （休憩は元から含めて数えていた。申し送りは handover で選べるようにした）。
+    evidence:
+      - source: giigi_shaho
+        section: 疑義解釈資料（平成18年3月23日・事務連絡）問8
+        quote: 通常の休憩時間は勤務時間に含まれるので、除外する必要はない。
+      - source: giigi_shaho
+        section: 同 問9
+        quote: 残業時間は含まない。当該保険医療機関の定める所定の勤務時間数で作成すること。
+      - source: hoihatsu_r8
+        section: 別添2 第2 4(3)カ(ホ)
+        quote: 夜勤時間帯の中で申し送りに要した時間は、申し送った看護職員の夜勤時間から除いて差し支えない。
+      - source: hoihatsu_r8
+        section: 同 カ(ホ)
+        quote: 当該申し送りに要した時間の除外の有無については、原則として、同一の入院基本料を算定する病棟全体において、月単位で選択すること。
+      - source: giigi_shaho
+        section: 疑義解釈資料（平成30年3月30日・事務連絡）問49
+        quote: 夜勤時間帯の取扱いと同様に、除いても差し支えない。
+      - source: hokkaido_r8
+        section: 看護要員管理等の正しい理解のために［令和8年版］ 様式９ 勤務時間計上の留意点
+        quote: ＊食事・休憩時間 ‥‥ ◎計上する
+  - id: I-e
+    title: 基準8「おおむね48時間」の許容幅
+    rule: jna-k8-rest-after-2nights
+    option: tolerance_minutes
+    status: confirmed
+    default: 30
+    alternatives:
+      "0": 厳密に48時間
+      "30": 47時間30分を満たすと解釈（日本看護協会Q&Aの例）
+    summary: >-
+      旧実装は「許容幅の記載がない」として厳密に48時間で判定していたが、日本看護協会Q&Aが47時間30分を基準8を満たすものと明示していたため、
+      30分を既定にした（この値は基準8の48時間にだけ適用。1回の夜勤後の24時間は根拠がないので許容幅0のまま）。
+    evidence:
+      - source: jna_faq
+        section: 勤務間隔と交代の方向 Q.4 A.4
+        quote: 次の日勤までの勤務間隔は47時間30分です。この例での勤務間隔は、「ガイドライン」の勤務編成基準8「夜勤後の休息について、2回連続夜勤後にはおおむね48時間以上を確保する」を満たすものと解釈します。

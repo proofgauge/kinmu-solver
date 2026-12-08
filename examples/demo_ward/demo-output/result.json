@@ -1,0 +1,51 @@
+{
+  "status": "FEASIBLE",
+  "seconds": 20.75,
+  "first_solution_seconds": 2.51,
+  "relaxed": false,
+  "violations": {
+    "hard": 0,
+    "soft": 0,
+    "info": 1
+  },
+  "fairness": {
+    "groups": [
+      {
+        "rule_id": "fair-nights",
+        "label": "夜勤回数をできるだけ均等に",
+        "metric": "nights",
+        "n": 17,
+        "min": 7,
+        "max": 8,
+        "spread": 1,
+        "mean": 7.12,
+        "stdev": 0.32
+      },
+      {
+        "rule_id": "fair-weekend",
+        "label": "土日祝の勤務をできるだけ均等に",
+        "metric": "weekend_work",
+        "n": 19,
+        "min": 7,
+        "max": 8,
+        "spread": 1,
+        "mean": 7.63,
+        "stdev": 0.48
+      }
+    ],
+    "requests": {
+      "total": 68,
+      "honored": 68,
+      "rate": 1.0
+    },
+    "requests_hard": {
+      "total": 46,
+      "honored": 46
+    },
+    "night_hours_avg": {
+      "avg": 65.3,
+      "limit": 72,
+      "n": 20
+    }
+  }
+}

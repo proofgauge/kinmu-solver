@@ -1,0 +1,59 @@
+# 労働基準法（昭和22年法律第49号）— kind: law = 法的義務
+sources:
+  lsa:
+    title: 労働基準法（e-Gov法令検索）
+    url: https://laws.e-gov.go.jp/law/322AC0000000049
+    accessed: "2026-12-08"
+    kind: law
+  jna2013:
+    title: 日本看護協会『看護職の夜勤・交代制勤務に関するガイドライン』(2013年2月 第1版)
+    url: https://www.nurse.or.jp/nursing/home/publication/pdf/guideline/yakin_guideline.pdf
+    accessed: "2026-12-08"
+    kind: guideline
+rules:
+  - id: lsa-35-holidays
+    type: legal_holidays
+    mode: 4weeks
+    min: 4
+    start_date: null   # 就業規則で定めた起算日に変更してください（未設定なら対象月の1日から）
+    level: hard
+    basis:
+      kind: law
+      source: lsa
+      section: "第35条（休日）第1項・第2項"
+      quote: "使用者は、労働者に対して、毎週少くとも一回の休日を与えなければならない。前項の規定は、四週間を通じ四日以上の休日を与える使用者については適用しない。"
+      also: "休日は暦日（0時〜24時）で数える: 日本看護協会ガイドライン 第4章Ⅱ B 労働時間管理（冊子p.33）「法定休日（週１日、４週あたり４日）については、暦日（午前０時から24時）で行うことが必要です」"
+    note: 毎週1回で運用している場合は mode を weekly にし week_start（例 sunday）を指定。準夜明け・夜勤明けの日は暦日の休日に数えない。
+  - id: lsa-32-2-monthly-hours
+    type: max_work_hours
+    legal_variable_month: true
+    level: hard
+    basis:
+      kind: law
+      source: lsa
+      section: "第32条第1項・第32条の2第1項（1か月単位の変形労働時間制）"
+      quote: "一箇月以内の一定の期間を平均し一週間当たりの労働時間が前条第一項の労働時間を超えない定めをしたときは"
+    note: 勤務表上の所定労働時間（休憩を除く）の上限 = 40時間 × 暦日数 ÷ 7。1か月単位の変形労働時間制を採用している場合の枠。時間外労働（36協定）は勤務表の対象外。
+  - id: lsa-34-break
+    type: break_minimum
+    tiers:
+      - {over_hours: 6, min_break: 45}
+      - {over_hours: 8, min_break: 60}
+    level: hard
+    basis:
+      kind: law
+      source: lsa
+      section: "第34条第1項（休憩）"
+      quote: "労働時間が六時間を超える場合においては少くとも四十五分、八時間を超える場合においては少くとも一時間の休憩時間を労働時間の途中に与えなければならない。"
+    note: シフト定義（break_minutes）の検査。
+  - id: lsa-66-3-no-night
+    type: unavailable
+    shifts: ["@night"]
+    applies_to: {skills_any: ["深夜業免除請求"]}
+    level: hard
+    basis:
+      kind: law
+      source: lsa
+      section: "第66条第3項（妊産婦）"
+      quote: "使用者は、妊産婦が請求した場合においては、深夜業をさせてはならない。"
+    note: 請求した職員の skills に「深夜業免除請求」を付ける。深夜業は22時〜5時（第37条第4項・第61条）。22時〜5時にかかる勤務をすべて外す。

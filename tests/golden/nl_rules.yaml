@@ -1,0 +1,63 @@
+# 自然文 -> ルールYAML のゴールデン例（デモ病棟 examples/demo_ward/ward.yaml の記号・名簿が前提）
+# bad: このルールに違反する並び / good: 守っている並び（職員, 開始日, 記号列）。テストで実際に判定させる。
+- text: 夜勤明けは必ず休み
+  rule: {id: nl-ake-off, type: next_day_must_be, after: ["@night"], allowed: ["@night", "@off"], level: hard, basis: {kind: facility}}
+  note: 3交代なので「夜勤が続く場合を除き、夜勤の翌日は休み」と解釈（連続夜勤の途中は対象外）
+  bad: {staff: 鈴木 千尋, day: 3, codes: [深, 日]}
+  good: {staff: 鈴木 千尋, day: 3, codes: [深, 深, 休]}
+- text: 新人は夜勤にベテランと組む
+  rule: {id: nl-newbie-veteran, type: pair_with, shifts: ["@night"], if_skill: 新人, require_skill: ベテラン, min: 1, level: hard, basis: {kind: facility}}
+  bad: {staff: 西田 遥, day: 5, codes: [準]}
+  good: {staff: 西田 遥, day: 5, codes: [準], with: {staff: 石川 由紀, codes: [準]}}
+- text: 加藤さんは月4回まで夜勤
+  rule: {id: nl-kato-max4, type: shift_count, shifts: ["@night"], max: 4, applies_to: {staff: [加藤 陽子]}, level: hard, basis: {kind: facility}}
+  bad: {staff: 加藤 陽子, day: 2, codes: [深, 深, 休, 休, 準, 準, 休, 休, 深]}
+  good: {staff: 加藤 陽子, day: 2, codes: [深, 深, 休, 休, 準, 準]}
+- text: 夜勤は2連続まで
+  rule: {id: nl-night-2, type: max_consecutive, shifts: ["@night"], count: 2, level: hard, basis: {kind: facility}}
+  bad: {staff: 高橋 奈々, day: 10, codes: [深, 深, 深]}
+  good: {staff: 高橋 奈々, day: 10, codes: [深, 深, 休]}
+- text: 6連勤はさせない
+  rule: {id: nl-no-6-days, type: max_consecutive_work_days, days: 5, level: hard, basis: {kind: facility}}
+  bad: {staff: 田村 綾乃, day: 1, codes: [日, 日, 日, 日, 日, 日]}
+  good: {staff: 田村 綾乃, day: 1, codes: [日, 日, 日, 日, 日, 休]}
+- text: 工藤さんと小林さんは同じ夜勤にしない
+  rule: {id: nl-kudo-kobayashi, type: not_together, staff: [工藤 麻衣, 小林 香織], shifts: ["@night"], level: hard, basis: {kind: facility}}
+  bad: {staff: 工藤 麻衣, day: 7, codes: [準], with: {staff: 小林 香織, codes: [準]}}
+  good: {staff: 工藤 麻衣, day: 7, codes: [準], with: {staff: 小林 香織, codes: [日]}}
+- text: パートさんは土日は入れない
+  rule: {id: nl-part-weekend, type: unavailable, weekdays: [5, 6], applies_to: {employment: [パート]}, level: hard, basis: {kind: facility}}
+  bad: {staff: 森 弘美, day: 2, codes: [日]}     # 2027-01-02 は土曜
+  good: {staff: 森 弘美, day: 4, codes: [日]}    # 2027-01-04 は月曜
+- text: 各勤務にリーダーを1人以上
+  rule: {id: nl-leader, type: skill_min, shifts: [日, 準, 深], skill: リーダー, min: 1, level: hard, basis: {kind: facility}}
+  check: coverage   # 全員休みの表では必ず違反、リーダーを全勤務に置けば違反なし
+- text: 深夜の次の日に準夜を入れない
+  rule: {id: nl-no-backward, type: forbidden_sequence, sequence: [深, 準], level: hard, basis: {kind: facility}}
+  bad: {staff: 中川 未来, day: 12, codes: [深, 準]}
+  good: {staff: 中川 未来, day: 12, codes: [準, 休, 深]}
+- text: 常勤の公休は月9日
+  rule: {id: nl-daysoff-9, type: days_off, codes: [休], min: 9, max: 9, applies_to: {employment: [常勤]}, level: hard, basis: {kind: facility}}
+  check: days_off
+- text: 夜勤の回数はみんなできるだけ平等に
+  rule: {id: nl-fair-nights, type: fairness, shifts: ["@night"], level: soft, weight: 20, basis: {kind: facility}}
+  check: none   # 努力目標。違反としては出さず、公平性の表に出る
+- text: 鈴木さんは水曜は日勤だけ
+  rule: {id: nl-suzuki-wed, type: unavailable, shifts: [準, 深], weekdays: [2], applies_to: {staff: [鈴木 千尋]}, level: hard, basis: {kind: facility}}
+  bad: {staff: 鈴木 千尋, day: 6, codes: [準]}    # 2027-01-06 は水曜
+  good: {staff: 鈴木 千尋, day: 6, codes: [日]}
+- text: うちの病院は勤務間隔を12時間以上あける
+  rule: {id: nl-rest-12h, type: min_rest_hours, hours: 12, level: hard, basis: {kind: facility}}
+  bad: {staff: 斉藤 舞, day: 8, codes: [日, 深]}   # 17:00 -> 翌0:30 は7.5時間
+  good: {staff: 斉藤 舞, day: 8, codes: [日, 日]}
+- text: 土日どちらも休みの週末を月2回以上
+  rule: {id: nl-weekend-2, type: weekend_off, min: 2, guard: calendar_days, level: hard, basis: {kind: facility}}
+  check: weekend
+- text: 準夜はなるべく月5回まで
+  rule: {id: nl-evening-5, type: shift_count, shifts: [準], max: 5, level: soft, weight: 10, basis: {kind: facility}}
+  bad: {staff: 江口 彩, day: 1, codes: [準, 準, 休, 休, 準, 準, 休, 休, 準, 準]}
+  good: {staff: 江口 彩, day: 1, codes: [準, 準, 休, 休, 準, 準, 休, 休, 準]}
+- text: 新人どうしで夜勤を組まない
+  rule: {id: nl-no-newbie-pair, type: not_together, staff: [西田 遥, 野口 葵, 橋本 結衣], shifts: ["@night"], level: hard, basis: {kind: facility}}
+  bad: {staff: 西田 遥, day: 20, codes: [深], with: {staff: 橋本 結衣, codes: [深]}}
+  good: {staff: 西田 遥, day: 20, codes: [深], with: {staff: 橋本 結衣, codes: [休]}}

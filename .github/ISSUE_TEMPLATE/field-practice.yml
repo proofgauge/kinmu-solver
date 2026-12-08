@@ -1,0 +1,62 @@
+name: 現場の運用を教える（ルールの解釈）
+description: 勤務表のルールを、あなたの職場ではどう解釈・運用しているかを教えてください。個人名・施設名・実在の勤務表は書かないでください。
+title: "[現場の運用] "
+labels: ["field-practice"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        このツールは公開資料だけでルールを実装しており、公開資料で決着しなかった点は選択式にしています
+        （リポジトリの docs/interpretations.yaml）。現場の運用を教えてもらえると、既定や選択肢の見直しに使えます。
+        **個人名・施設名・実在の勤務表・患者情報は書かないでください。**
+  - type: dropdown
+    id: rule
+    attributes:
+      label: どのルールについてですか
+      options:
+        - 週末の連続休日（基準9 / jna-k9-weekend）
+        - 夜勤の連続回数の数え方（基準4 / jna-k4-consec-nights）
+        - 夜勤後の休息・おおむね48時間（基準8 / jna-k8）
+        - 正循環・逆循環（基準10 / jna-k10）
+        - 72時間要件の夜勤時間帯・休憩・申し送り（hoshu-72h）
+        - その他のルール
+    validations:
+      required: true
+  - type: dropdown
+    id: shift_system
+    attributes:
+      label: 勤務形態
+      options: ["3交代", "2交代", "変則3交代", "その他"]
+    validations:
+      required: true
+  - type: dropdown
+    id: facility_type
+    attributes:
+      label: 施設の種類（任意）
+      options: ["病院（急性期）", "病院（その他）", "介護施設", "訪問看護", "その他", "答えない"]
+  - type: textarea
+    id: practice
+    attributes:
+      label: あなたの職場ではどう運用していますか
+      description: 例）「夜勤→明け→夜勤は連続夜勤として2回に数える」「準夜→休み→日勤は避けている」など。
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: 根拠（わかれば）
+      description: 就業規則の条文、都道府県看護協会・労働局・厚生局の資料などの名前と URL。なければ「経験上」で構いません。
+  - type: dropdown
+    id: option
+    attributes:
+      label: 今の選択肢（docs/interpretations.yaml）で表せますか
+      options: ["表せる（どの選択肢か下に書く）", "表せない", "わからない"]
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 確認
+      options:
+        - label: 個人名・施設名・実在の勤務表・患者情報を含めていません
+          required: true
+        - label: これは法的助言を求めるものではなく、運用の共有であることを理解しています
+          required: true

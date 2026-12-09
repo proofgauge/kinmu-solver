@@ -1,0 +1,3 @@
+# 利用者の返事「30分、準夜も深夜も」を受けて
+rules:
+  - {id: hoshu-72h, handover: {minutes: 30, shifts: [準, 深]}, text: 申し送りは72時間から除いている（30分）}

@@ -1,0 +1,2 @@
+rules:
+  - {id: nl-night-vet-2, type: skill_min, shifts: ["@night"], skill: ベテラン, min: 2, level: hard, basis: {kind: facility}, text: 夜勤にはベテランを2人以上}

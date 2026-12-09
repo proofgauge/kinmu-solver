@@ -131,7 +131,7 @@ def rules_file_schema() -> dict:
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "kinmu-solver rules file",
         "type": "object",
-        "required": ["rules"],
+        "anyOf": [{"required": ["rules"]}, {"required": ["questions"]}],
         "additionalProperties": False,
         "properties": {
             "rules": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
@@ -150,8 +150,49 @@ def dump(dirpath: Path):
 _V = Draft202012Validator(rules_file_schema())
 
 
+def _existing_rules(cfg) -> dict:
+    return {r["id"]: r for r in cfg.rules if r.get("id")}
+
+
+def expand_overrides(doc: dict, cfg) -> tuple[dict, list[str], list[str]]:
+    """A rule whose id matches a rule already in the ward (built-in preset or ward.yaml) is a settings override.
+    kinmu merges it as {**existing, **override} when it loads ward.yaml, so the override may omit 'type'.
+    Returns (doc with overrides merged, for validation; errors; human-readable notes)."""
+    if cfg is None or not isinstance(doc, dict) or not isinstance(doc.get("rules"), list):
+        return doc, [], []
+    existing, errs, notes, rules = _existing_rules(cfg), [], [], []
+    for k, r in enumerate(doc["rules"]):
+        if isinstance(r, dict) and "type" not in r and r.get("id") not in existing:
+            near = [i for i in existing if i.split("-")[0] == str(r.get("id", "")).split("-")[0]][:6]
+            errs.append(f"rules[{k}]({r.get('id')}): 種別 type がありません。既存ルールの設定だけを変えるときは、id を ward に実在するルールの id に合わせてください"
+                        f"（この病棟のルール id の例: {', '.join(near or list(existing)[:6])}。一覧は kinmu presets）")
+            rules.append(r)
+            continue
+        if not isinstance(r, dict) or "id" not in r or r["id"] not in existing:
+            rules.append(r)
+            continue
+        base = existing[r["id"]]
+        where = f"rules[{k}]({r['id']})"
+        if "type" in r and r["type"] != base["type"]:
+            errs.append(f"{where}: この id は既存ルール（種別 {base['type']}）と同じです。別の id にするか、種別を {base['type']} にして設定だけ変えてください"
+                        "（黙って別のルールに置き換わるのを防ぐための検査です）")
+            rules.append(r)
+            continue
+        changed = [f"{a}={b}" for a, b in r.items() if a not in ("id", "type", "text") and base.get(a) != b]
+        notes.append(f"既存ルール {r['id']} の設定を上書き: " + (", ".join(changed) or "（変更なし）"))
+        rules.append({**base, **r})
+    return {**doc, "rules": rules}, errs, notes
+
+
+def override_notes(doc: dict, cfg) -> list[str]:
+    return expand_overrides(doc, cfg)[2]
+
+
 def validate_rules(doc: dict, cfg=None) -> list[str]:
     """Return a list of Japanese error messages (empty = valid)."""
+    doc, errs, _ = expand_overrides(doc, cfg)
+    if errs:
+        return errs
     errs = []
     for e in sorted(_V.iter_errors(doc), key=lambda e: list(e.path)):
         loc = "/".join(str(p) for p in e.path) or "(root)"
@@ -167,6 +208,9 @@ def validate_rules(doc: dict, cfg=None) -> list[str]:
         b = r.get("basis") or {"kind": "facility"}
         if b["kind"] in ("law", "guideline", "reimbursement") and not (b.get("source") and b.get("section")):
             errs.append(f"{where}: 法令・指針・診療報酬を根拠とする場合は source と section が必須です（出典なしで法的根拠を名乗れません）")
+        elif cfg is not None and b["kind"] != "facility" and b.get("source") and b["source"] not in cfg.sources:
+            errs.append(f"{where}: 出典「{b['source']}」は登録された出典ではありません（登録済み: {', '.join(cfg.sources)}）。"
+                        "条文の番号を推測で書くことはできません。根拠が確かでなければ basis は {kind: facility} にしてください")
         for a, bb in (("min", "max"), ("min_block", "max_block")):
             if a in r and bb in r and r[a] > r[bb]:
                 errs.append(f"{where}: {a} が {bb} より大きいです")

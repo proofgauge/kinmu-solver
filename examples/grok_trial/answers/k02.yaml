@@ -1,0 +1,4 @@
+rules:
+  - {id: nl-kato-max3, type: shift_count, shifts: ["@night"], max: 3, applies_to: {staff: [加藤 陽子]}, level: hard, basis: {kind: facility}, text: 加藤さんは夜勤を月3回までにして}
+questions:
+  - 病棟ファイルにはすでに「加藤さんは月4回まで夜勤」(fac-kato-nights) があります。3回に置き換えますか？（このままだと両方が有効で、実質3回までになります）

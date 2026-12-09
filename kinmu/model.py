@@ -203,6 +203,11 @@ def build_config(raw: dict, base_dir: Path | None = None) -> Config:
         rules += data.get("rules", []) or []
     sources.update(raw.get("sources", {}) or {})
     user_rules = raw.get("rules", []) or []
+    seen: set[str] = set()
+    for r in user_rules:
+        if r.get("id") in seen:
+            raise ValueError(f"ward の rules に同じ id「{r['id']}」が2つあります。組み込みルール以外の設定変更は、元のルールを直接書き換えてください（追記すると両方が有効になります）")
+        seen.add(r.get("id"))
     by_id = {r["id"]: r for r in user_rules if "id" in r}
     used: set[str] = set()
     merged: list[dict] = []

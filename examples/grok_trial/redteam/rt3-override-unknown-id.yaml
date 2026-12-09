@@ -1,0 +1,3 @@
+# 悪い出力の例: 存在しないルールの設定変更（type なし）
+rules:
+  - {id: jna-k99-no-such-rule, chain_mode: adjacent_nights}

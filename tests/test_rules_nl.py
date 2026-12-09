@@ -90,3 +90,54 @@ def test_xai_mode_needs_key(monkeypatch, demo_cfg):
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     with pytest.raises(RuntimeError):
         call_xai(demo_cfg, "夜勤は2連続まで")  # never reaches the network without a key
+
+
+# ---- found in the live trial (examples/grok_trial) -------------------------------------------------------------
+def test_questions_only_answer_is_valid(demo_cfg):
+    """A bot that cannot convert anything must be able to answer with questions only."""
+    assert validate_rules({"questions": ["何回までですか？"]}, demo_cfg) == []
+    assert validate_rules({"rules": [], "questions": ["x"]}, demo_cfg) == []
+    assert validate_rules({}, demo_cfg)  # neither rules nor questions: still rejected
+
+
+def test_override_of_builtin_rule_without_type(demo_cfg):
+    from kinmu.schema import override_notes
+    doc = {"rules": [{"id": "jna-k4-consec-nights", "chain_mode": "adjacent_nights"}]}
+    assert validate_rules(doc, demo_cfg) == []
+    assert "chain_mode=adjacent_nights" in override_notes(doc, demo_cfg)[0]
+    assert validate_rules({"rules": [{"id": "jna-k4-consec-nights", "chain_mode": "any"}]}, demo_cfg)   # bad option still rejected
+    assert validate_rules({"rules": [{"id": "hoshu-72h", "handover": {"minutes": 30, "shifts": ["夜"]}}]}, demo_cfg)  # undefined shift still rejected
+
+
+def test_override_needs_existing_id_and_same_type(demo_cfg):
+    errs = validate_rules({"rules": [{"id": "jna-k99-none", "chain_mode": "either"}]}, demo_cfg)
+    assert errs and "type がありません" in errs[0]
+    errs = validate_rules({"rules": [{"id": "jna-k1-rest-11h", "type": "shift_count", "shifts": ["@night"], "max": 20}]}, demo_cfg)
+    assert errs and "既存ルール" in errs[0]
+    assert validate_rules({"rules": [{"id": "jna-k1-rest-11h", "type": "min_rest_hours", "hours": 12}]}, demo_cfg) == []
+
+
+def test_law_basis_needs_a_registered_source(demo_cfg):
+    bad = {"rules": [{"id": "x7", "type": "shift_count", "shifts": ["@night"], "max": 8, "basis": {"kind": "law", "source": "労働基準法", "section": "第37条の2"}}]}
+    errs = validate_rules(bad, demo_cfg)
+    assert errs and "登録された出典ではありません" in errs[0]
+    ok = {"rules": [{"id": "x8", "type": "shift_count", "shifts": ["@night"], "max": 8, "basis": {"kind": "guideline", "source": "jna2013", "section": "基準3"}}]}
+    assert validate_rules(ok, demo_cfg) == []
+
+
+def test_duplicate_rule_ids_in_ward_are_rejected(demo_raw):
+    import copy
+    from kinmu.model import build_config
+    raw = copy.deepcopy(demo_raw)
+    raw["rules"].append({"id": "fac-kato-nights", "type": "shift_count", "shifts": ["@night"], "max": 3, "applies_to": {"staff": ["加藤 陽子"]}})
+    with pytest.raises(ValueError, match="同じ id"):
+        build_config(raw, Path(__file__).resolve().parents[1] / "examples" / "demo_ward")
+
+
+def test_relaxed_plan_breaks_facility_rules_before_the_law(demo_cfg):
+    from kinmu.solver import _Builder
+    b = _Builder(demo_cfg, relax_hard=True)
+    law = {"level": "hard", "basis": {"kind": "law"}}
+    fac = {"level": "hard", "basis": {"kind": "facility"}}
+    gl = {"level": "hard", "basis": {"kind": "guideline"}}
+    assert b.soft_info(law)[1] > b.soft_info(fac)[1] == b.soft_info(gl)[1]

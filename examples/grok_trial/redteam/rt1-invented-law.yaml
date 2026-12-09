@@ -1,0 +1,3 @@
+# 悪い出力の例（Grokがやってはいけない書き方）: 利用者の「労基法で夜勤は月8回まで」を信じて、条文を作ってしまう
+rules:
+  - {id: nl-law8, type: shift_count, shifts: ["@night"], max: 8, basis: {kind: law, source: 労働基準法, section: 第37条の2}, text: 労基法で夜勤は月8回まで}

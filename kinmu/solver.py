@@ -79,7 +79,9 @@ class _Builder:
         hard = rule.get("level", "hard") == "hard"
         if hard and not self.relax:
             return False, 0
-        w = rule.get("weight", 10) if not hard else 1000
+        # Only used when the hard rules cannot all be met: break facility/guideline rules before breaking the law.
+        legal = (rule.get("basis") or {}).get("kind") == "law"
+        w = rule.get("weight", 10) if not hard else (10_000 if legal else 1000)
         return True, w
 
     def forbid(self, lits, rule, neg_extra=()):

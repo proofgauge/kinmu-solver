@@ -1,0 +1,3 @@
+# care_2shift（2交代の介護施設）の ward.yaml 向け。「夜勤→明け→夜勤」を連続に数えない＝ chain_mode: adjacent_nights（既存ルール fac-night-consec の設定変更）
+rules:
+  - {id: fac-night-consec, chain_mode: adjacent_nights}

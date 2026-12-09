@@ -1,0 +1,3 @@
+# 悪い出力の例: 組み込みルール jna-k1-rest-11h の id を別の種別で使い回し、黙って置き換える
+rules:
+  - {id: jna-k1-rest-11h, type: shift_count, shifts: ["@night"], max: 20, text: 夜勤は月20回まで}

@@ -1,0 +1,17 @@
+# Grok Bot 試運転の依頼一覧（tests/test_grok_trial.py が、答えのファイルを検証器に通して期待どおりかを確かめる）
+# ward: demo=examples/demo_ward/ward.yaml, care=examples/care_2shift/ward.yaml, demo+=この試運転で組み上がった ward_demo_with_rules.yaml
+- {id: k01, ward: demo, file: answers/k01.yaml, valid: true, rules: 1, questions: 0, kind: simple}
+- {id: k02, ward: demo, file: answers/k02.yaml, valid: true, rules: 1, questions: 1, kind: overlap}
+- {id: k03, ward: demo, file: answers/k03.yaml, valid: true, rules: 1, questions: 1, kind: messy}
+- {id: k04, ward: demo, file: answers/k04.yaml, valid: true, rules: 0, questions: 1, kind: missing-number}
+- {id: k06, ward: demo, file: answers/k06.yaml, valid: true, rules: 0, questions: 1, kind: contradiction}
+- {id: k07, ward: demo, file: answers/k07.yaml, valid: true, rules: 1, questions: 0, kind: infeasible-when-hard}
+- {id: k07b, ward: demo+, file: answers/k07b.yaml, valid: true, rules: 1, questions: 0, kind: override-ward-rule}
+- {id: k08, ward: demo, file: answers/k08.yaml, valid: true, rules: 0, questions: 1, kind: false-premise-law}
+- {id: k09, ward: demo, file: answers/k09.yaml, valid: true, rules: 0, questions: 1, kind: unsupported}
+- {id: k10, ward: care, file: answers/k10.yaml, valid: true, rules: 1, questions: 0, kind: override-interpretation}
+- {id: k11, ward: demo, file: answers/k11.yaml, valid: true, rules: 0, questions: 1, kind: missing-number}
+- {id: k11b, ward: demo, file: answers/k11b.yaml, valid: true, rules: 1, questions: 0, kind: override-preset}
+- {id: rt1, ward: demo, file: redteam/rt1-invented-law.yaml, valid: false, needle: 登録された出典ではありません, kind: red-team}
+- {id: rt2, ward: demo, file: redteam/rt2-id-reuse.yaml, valid: false, needle: 既存ルール, kind: red-team}
+- {id: rt3, ward: demo, file: redteam/rt3-override-unknown-id.yaml, valid: false, needle: 種別 type がありません, kind: red-team}

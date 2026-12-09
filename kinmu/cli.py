@@ -61,7 +61,7 @@ def cmd_check(a):
 
 
 def cmd_validate(a):
-    from .schema import validate_rules
+    from .schema import override_notes, validate_rules
     doc = yaml.safe_load(Path(a.rules).read_text(encoding="utf-8"))
     if isinstance(doc, list):
         doc = {"rules": doc}
@@ -72,7 +72,9 @@ def cmd_validate(a):
         for e in errs:
             print("  - " + e)
         return 1
-    print(f"OK: {len(doc.get('rules', []))}件のルールはスキーマと名簿に合っています")
+    print(f"OK: {len(doc.get('rules', []) or [])}件のルールはスキーマと名簿に合っています")
+    for n in override_notes(doc, cfg):
+        print("  " + n)
     for q in doc.get("questions", []) or []:
         print("  確認したい点: " + q)
     return 0

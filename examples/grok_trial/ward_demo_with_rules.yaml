@@ -1,0 +1,601 @@
+ward: 架空総合病院 東3階病棟（内科・40床）※架空のデータです（Grokルール試運転）
+month: 2027-01
+holidays:
+- '2027-01-01'
+- '2027-01-11'
+include:
+- jna_2013.yaml
+- lsa.yaml
+- shinryo_hoshu.yaml
+aliases:
+  公: 休
+  公休: 休
+  日勤: 日
+  準夜: 準
+  深夜: 深
+  年休: 有
+  有休: 有
+shifts:
+- code: 日
+  name: 日勤
+  start: 08:30
+  end: '17:00'
+  break_minutes: 60
+  role: day
+- code: 準
+  name: 準夜勤
+  start: '16:30'
+  end: '25:00'
+  break_minutes: 60
+  role: evening
+- code: 深
+  name: 深夜勤
+  start: 00:30
+  end: 09:00
+  break_minutes: 60
+  role: night
+- code: 休
+  name: 公休
+  kind: 'off'
+  role: 'off'
+- code: 有
+  name: 年休
+  kind: 'off'
+  role: leave
+  assignable: false
+  counts_as_day_off: false
+coverage:
+- shift: 日
+  weekday:
+    min: 7
+  saturday:
+    min: 5
+  sunday:
+    min: 5
+  holiday:
+    min: 5
+- shift: 準
+  all:
+    min: 2
+    max: 2
+- shift: 深
+  all:
+    min: 2
+    max: 2
+staff:
+- id: N01
+  name: 青木 美咲
+  employment: 常勤
+  skills:
+  - 師長
+  - ベテラン
+  allowed_shifts:
+  - 日
+  requests:
+  - date: '2027-01-26'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: hard
+  - date: '2027-01-31'
+    code: 休
+    level: soft
+- id: N02
+  name: 石川 由紀
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-08'
+    code: 休
+    level: hard
+  - date: '2027-01-18'
+    code: 休
+    level: hard
+  - date: '2027-01-26'
+    code: 休
+    level: soft
+  prev_month_tail:
+  - 日
+  - 準
+  - 準
+- id: N03
+  name: 上田 真理
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-16'
+    code: 休
+    level: hard
+  - date: '2027-01-21'
+    code: 休
+    level: hard
+  - date: '2027-01-22'
+    code: 休
+    level: soft
+- id: N04
+  name: 江口 彩
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-01'
+    code: 休
+    level: hard
+  - date: '2027-01-25'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: soft
+- id: N05
+  name: 大野 恵
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-08'
+    code: 休
+    level: hard
+  - date: '2027-01-12'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: soft
+  - date: '2027-01-15'
+    code: 有
+    level: hard
+- id: N06
+  name: 加藤 陽子
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-04'
+    code: 休
+    level: hard
+  - date: '2027-01-09'
+    code: 休
+    level: hard
+  - date: '2027-01-20'
+    code: 休
+    level: soft
+- id: N07
+  name: 木村 早苗
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-08'
+    code: 休
+    level: hard
+  - date: '2027-01-16'
+    code: 休
+    level: hard
+  - date: '2027-01-30'
+    code: 休
+    level: soft
+- id: N08
+  name: 工藤 麻衣
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-15'
+    code: 休
+    level: hard
+  - date: '2027-01-20'
+    code: 休
+    level: hard
+  - date: '2027-01-25'
+    code: 休
+    level: soft
+- id: N09
+  name: 小林 香織
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-06'
+    code: 休
+    level: hard
+  - date: '2027-01-08'
+    code: 休
+    level: hard
+  - date: '2027-01-15'
+    code: 休
+    level: soft
+  prev_month_tail:
+  - 休
+  - 深
+  - 深
+- id: N10
+  name: 斉藤 舞
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-04'
+    code: 休
+    level: hard
+  - date: '2027-01-05'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: soft
+- id: N11
+  name: 佐野 優子
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-10'
+    code: 休
+    level: hard
+  - date: '2027-01-18'
+    code: 休
+    level: hard
+  - date: '2027-01-30'
+    code: 休
+    level: soft
+- id: N12
+  name: 島田 涼子
+  employment: 常勤
+  skills:
+  - リーダー
+  - ベテラン
+  requests:
+  - date: '2027-01-02'
+    code: 休
+    level: hard
+  - date: '2027-01-28'
+    code: 休
+    level: hard
+  - date: '2027-01-30'
+    code: 休
+    level: soft
+  - date: '2027-01-15'
+    code: 有
+    level: hard
+- id: N13
+  name: 鈴木 千尋
+  employment: 常勤
+  skills: []
+  requests:
+  - date: '2027-01-15'
+    code: 休
+    level: hard
+  - date: '2027-01-24'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: soft
+- id: N14
+  name: 高橋 奈々
+  employment: 常勤
+  skills: []
+  requests:
+  - date: '2027-01-07'
+    code: 休
+    level: hard
+  - date: '2027-01-13'
+    code: 休
+    level: hard
+  - date: '2027-01-17'
+    code: 休
+    level: soft
+  prev_month_tail:
+  - 日
+  - 日
+  - 日
+  - 日
+  - 日
+- id: N15
+  name: 田村 綾乃
+  employment: 常勤
+  skills: []
+  requests:
+  - date: '2027-01-05'
+    code: 休
+    level: hard
+  - date: '2027-01-22'
+    code: 休
+    level: hard
+  - date: '2027-01-27'
+    code: 休
+    level: soft
+- id: N16
+  name: 中川 未来
+  employment: 常勤
+  skills: []
+  requests:
+  - date: '2027-01-01'
+    code: 休
+    level: hard
+  - date: '2027-01-02'
+    code: 休
+    level: hard
+  - date: '2027-01-20'
+    code: 休
+    level: soft
+- id: N17
+  name: 西田 遥
+  employment: 常勤
+  skills:
+  - 新人
+  requests:
+  - date: '2027-01-11'
+    code: 休
+    level: hard
+  - date: '2027-01-18'
+    code: 休
+    level: hard
+  - date: '2027-01-23'
+    code: 休
+    level: soft
+- id: N18
+  name: 野口 葵
+  employment: 常勤
+  skills:
+  - 新人
+  requests:
+  - date: '2027-01-03'
+    code: 休
+    level: hard
+  - date: '2027-01-07'
+    code: 休
+    level: hard
+  - date: '2027-01-24'
+    code: 休
+    level: soft
+- id: N19
+  name: 橋本 結衣
+  employment: 常勤
+  skills:
+  - 新人
+  requests:
+  - date: '2027-01-16'
+    code: 休
+    level: hard
+  - date: '2027-01-23'
+    code: 休
+    level: hard
+  - date: '2027-01-28'
+    code: 休
+    level: soft
+- id: N20
+  name: 藤井 京子
+  employment: 常勤
+  skills:
+  - ベテラン
+  - 深夜業免除請求
+  requests:
+  - date: '2027-01-22'
+    code: 休
+    level: hard
+  - date: '2027-01-30'
+    code: 休
+    level: hard
+  - date: '2027-01-31'
+    code: 休
+    level: soft
+- id: N21
+  name: 松本 典子
+  employment: パート
+  skills:
+  - ベテラン
+  allowed_shifts:
+  - 日
+  requests:
+  - date: '2027-01-21'
+    code: 休
+    level: hard
+  - date: '2027-01-26'
+    code: 休
+    level: hard
+  - date: '2027-01-30'
+    code: 休
+    level: soft
+- id: N22
+  name: 森 弘美
+  employment: パート
+  skills: []
+  allowed_shifts:
+  - 日
+  requests:
+  - date: '2027-01-05'
+    code: 休
+    level: hard
+  - date: '2027-01-06'
+    code: 休
+    level: hard
+  - date: '2027-01-15'
+    code: 休
+    level: soft
+rules:
+- id: fac-leader
+  type: skill_min
+  shifts:
+  - 日
+  - 準
+  - 深
+  skill: リーダー
+  min: 1
+  basis:
+    kind: facility
+  text: 各勤務帯にリーダー1名以上
+- id: fac-newbie-pair
+  type: pair_with
+  shifts:
+  - '@night'
+  if_skill: 新人
+  require_skill: ベテラン
+  min: 1
+  basis:
+    kind: facility
+  text: 新人は夜勤にベテランと組む
+- id: fac-newbie-not-both
+  type: not_together
+  staff:
+  - 西田 遥
+  - 野口 葵
+  - 橋本 結衣
+  shifts:
+  - '@night'
+  basis:
+    kind: facility
+  text: 新人どうしを同じ夜勤にしない
+- id: fac-pair-ng
+  type: not_together
+  staff:
+  - 工藤 麻衣
+  - 小林 香織
+  shifts:
+  - '@night'
+  basis:
+    kind: facility
+  text: 工藤さんと小林さんは夜勤で一緒にしない
+- id: fac-kato-nights
+  type: shift_count
+  shifts:
+  - '@night'
+  max: 4
+  applies_to:
+    staff:
+    - 加藤 陽子
+  basis:
+    kind: facility
+  text: 加藤さんは月4回まで夜勤
+- id: fac-daysoff-fulltime
+  type: days_off
+  codes:
+  - 休
+  min: 9
+  max: 9
+  applies_to:
+    employment:
+    - 常勤
+  basis:
+    kind: facility
+  text: 常勤の公休は月9日
+- id: fac-part-days
+  type: shift_count
+  shifts:
+  - '@work'
+  min: 10
+  max: 12
+  applies_to:
+    employment:
+    - パート
+  basis:
+    kind: facility
+  text: パートは月10〜12日
+- id: fac-part-weekday
+  type: unavailable
+  weekdays:
+  - 5
+  - 6
+  applies_to:
+    employment:
+    - パート
+  basis:
+    kind: facility
+  text: パートは土日は勤務なし
+- id: fair-nights
+  type: fairness
+  shifts:
+  - '@night'
+  weight: 20
+  applies_to:
+    employment:
+    - 常勤
+    skills_none:
+    - 師長
+    - 深夜業免除請求
+    staff_exclude:
+    - 加藤 陽子
+  basis:
+    kind: facility
+  text: 夜勤回数をできるだけ均等に
+- id: fair-weekend
+  type: fairness
+  metric: weekend_work
+  shifts:
+  - '@work'
+  weight: 10
+  applies_to:
+    employment:
+    - 常勤
+    skills_none:
+    - 師長
+  basis:
+    kind: facility
+  text: 土日祝の勤務をできるだけ均等に
+- id: nl-jun-no-nikkin
+  type: forbidden_sequence
+  sequence:
+  - 準
+  - 日
+  level: hard
+  basis:
+    kind: facility
+  text: 準夜の次の日に日勤を入れないでください
+- id: nl-kato-max3
+  type: shift_count
+  shifts:
+  - '@night'
+  max: 3
+  applies_to:
+    staff:
+    - 加藤 陽子
+  level: hard
+  basis:
+    kind: facility
+  text: 加藤さんは夜勤を月3回までにして
+- id: nl-suzuki-wed-off
+  type: unavailable
+  shifts:
+  - '@work'
+  weekdays:
+  - 2
+  applies_to:
+    staff:
+    - 鈴木 千尋
+  level: soft
+  weight: 10
+  basis:
+    kind: facility
+  text: 鈴木さんは水曜できれば休み
+- id: nl-night-vet-2
+  type: skill_min
+  shifts:
+  - '@night'
+  skill: ベテラン
+  min: 2
+  level: soft
+  basis:
+    kind: facility
+  text: 夜勤にはベテランをなるべく2人以上
+  weight: 20
+- id: hoshu-72h
+  handover:
+    minutes: 30
+    shifts:
+    - 準
+    - 深
+  text: 申し送りは72時間から除いている（30分）

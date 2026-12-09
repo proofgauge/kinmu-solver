@@ -2,8 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "kinmu-solver rules file",
   "type": "object",
-  "required": [
-    "rules"
+  "anyOf": [
+    {
+      "required": [
+        "rules"
+      ]
+    },
+    {
+      "required": [
+        "questions"
+      ]
+    }
   ],
   "additionalProperties": false,
   "properties": {

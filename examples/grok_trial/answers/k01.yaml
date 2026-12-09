@@ -1,0 +1,2 @@
+rules:
+  - {id: nl-jun-no-nikkin, type: forbidden_sequence, sequence: [準, 日], level: hard, basis: {kind: facility}, text: 準夜の次の日に日勤を入れないでください}

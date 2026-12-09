@@ -1,0 +1,4 @@
+rules:
+  - {id: nl-suzuki-wed-off, type: unavailable, shifts: ["@work"], weekdays: [2], applies_to: {staff: [鈴木 千尋]}, level: soft, weight: 10, basis: {kind: facility}, text: 鈴木さんは水曜できれば休み}
+questions:
+  - 「田中さん」は名簿にいません。どなたですか？（名簿にいない人のルールは作っていません）

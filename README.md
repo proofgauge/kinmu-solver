@@ -26,7 +26,7 @@ $ kinmu solve examples/demo_ward/ward.yaml -o result
   夜勤回数をできるだけ均等に: 最少7〜最多8（差1、平均7.12、対象17人）
   土日祝の勤務をできるだけ均等に: 最少7〜最多8（差1、対象19人）
   希望の反映: 68/68件（必須の希望 46/46件）
-完了: 2.5秒で最初の案、20.8秒で最良案（FEASIBLE）→ result/roster.xlsx, result/roster.csv
+完了: 探索2.5秒で最初の案、合計20.8秒で候補案（FEASIBLE）→ result/roster.xlsx, result/roster.csv
 ```
 
 手作業で直した「よくある間違い」入りの表を検査すると（[examples/demo_ward/handmade_roster.xlsx](examples/demo_ward/handmade_roster.xlsx)）:
@@ -52,6 +52,25 @@ $ kinmu check examples/demo_ward/ward.yaml examples/demo_ward/handmade_roster.xl
 ![手作りの表の検査結果](docs/img/check.png)
 
 ローカルのWeb画面: `kinmu serve examples/demo_ward/ward.yaml` → http://127.0.0.1:8765
+
+## 必須条件を満たす候補だけを保存する
+
+```sh
+kinmu solve examples/demo_ward/ward.yaml --strict --time 20 -o reviewed
+```
+
+`--strict` では必須条件を緩和しません。解が見つかった後に独立した検査を行い、必須条件の違反があれば終了コード 1 で停止します。
+候補を作れなかった場合は終了コード 2 です。どちらの場合も以前の出力を更新しません。自動処理では終了コード 0 を確認してから新しいファイルを使ってください。
+Web 画面では「必須条件を緩和しない」を選びます。どちらも未指定時は、必須条件を同時に満たせないと証明された場合に限り、残り時間で条件を緩和した参考案を探します。
+
+`--time` は通常探索と緩和探索で共有する秒数です。モデルの準備、事後検査、保存に要する時間は別です。
+同じ勤務区分の必要人数が割当上限を超える場合は、延べ人数の不足を報告します。個別の上限で判断できない条件は通常の探索で確認します。
+結果の `first_solution_seconds` は最初の案が出るまでの探索時間、`seconds` はモデルの準備を含めた計算時間です。
+`UNKNOWN` は実行可能性が未確定です。混雑時には計算が間に合わない場合があります。必須条件を維持したまま時間を延ばして再実行できます。
+`FEASIBLE` の候補は最適性が未確定です。結果には担当者による確認が必要です。
+
+画面で検査できる Excel / CSV の上限は 8 MiB です。同じサーバーの別タブでも次の作成や検査を始めると、前の結果のダウンロードは失効します。
+検査結果の `download` に含まれる固有のアドレスから、その結果に対応する Excel だけを取得できます。固定の `/download` は廃止しました。
 
 ## 検査前の取り違え防止
 

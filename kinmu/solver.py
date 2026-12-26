@@ -13,13 +13,24 @@ the code is written from scratch for this project.
 """
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 
 from ortools.sat.python import cp_model
 
-from .checker import (DEFAULT_CHAIN_MODE, DEFAULT_REVERSE_SCOPE, DEFAULT_WEEKEND_GUARD, is_reverse, legal_month_minutes, link_static,
-                      shift_night_minutes, unavailable_days, weekend_window, weekends)
+from .checker import (
+    DEFAULT_CHAIN_MODE,
+    DEFAULT_REVERSE_SCOPE,
+    DEFAULT_WEEKEND_GUARD,
+    is_reverse,
+    legal_month_minutes,
+    link_static,
+    shift_night_minutes,
+    unavailable_days,
+    weekend_window,
+    weekends,
+)
 from .model import DAY, Config, parse_hhmm
 
 NON_SOLVER_TYPES = {"shift_span_max", "shift_start_not_before", "break_minimum"}  # shift-definition checks
@@ -61,6 +72,7 @@ class _Builder:
                 self.m.Add(self.x[st.id, i, c] == 1)
         self._w, self._n = {}, {}
         self._chains = {}
+        self.shortages: list[str] = []
 
     # ---- helpers
     def X(self, sid, i, c):
@@ -115,6 +127,29 @@ class _Builder:
 
     def targets(self, rule):
         return self.cfg.select_staff(rule.get("applies_to"))
+
+    def capacity(self, pool, codes):
+        """A safe upper bound for one coverage row, ignoring overlapping rows.
+
+        A personal cap or exclusion is useful only if it covers every eligible code
+        in this row. A narrower or soft limit cannot prove a shortage.
+        """
+        eligible = {st.id: set(codes).intersection(self.cfg.allowed_codes(st)) for st in pool}
+        caps = {sid: self.cfg.ndays if options else 0 for sid, options in eligible.items()}
+        for rule in self.cfg.rules:
+            if rule.get("level", "hard") != "hard":
+                continue
+            if rule["type"] == "shift_count" and "max" in rule:
+                limit = rule["max"]
+            elif rule["type"] == "unavailable":
+                limit = self.cfg.ndays - len(unavailable_days(self.cfg, rule))
+            else:
+                continue
+            counted = set(self.cfg.expand(rule.get("shifts", "@work")))
+            for st in self.targets(rule):
+                if st.id in caps and eligible[st.id] <= counted:
+                    caps[st.id] = min(caps[st.id], limit)
+        return sum(caps.values())
 
     def month_range(self, sid):
         o = self.off[sid]
@@ -246,6 +281,7 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
         codes = cfg.expand(cv["shift"])
         rule = {"level": cv.get("level", "hard"), "weight": cv.get("weight", 50)}
         pool = cfg.select_staff(cv.get("applies_to"))
+        required = 0
         if cv.get("skill"):
             pool = [s for s in pool if cv["skill"] in s.skills]
         for d in range(cfg.ndays):
@@ -254,9 +290,16 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
                 continue
             expr = sum(b.anyof(s.id, b.off[s.id] + d, codes) for s in pool)
             if "min" in spec:
+                required += spec["min"]
                 b.ge(expr, spec["min"], rule)
             if "max" in spec:
                 b.le(expr, spec["max"], rule)
+
+        if required and not b.relax and rule["level"] == "hard":
+            capacity = b.capacity(pool, codes)
+            if required > capacity:
+                b.shortages.append(f"勤務区分「{'・'.join(codes)}」の必要人数は延べ{required}人、割当上限は延べ{capacity}人です。")
+                m.Add(False)
 
     fair_terms = []
     for rule in cfg.rules:
@@ -281,7 +324,7 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
         elif t == "max_consecutive_work_days":
             L = rule["days"]
             for st in T:
-                for i in range(0, b.T[st.id] - L):
+                for i in range(b.T[st.id] - L):
                     if i + L < b.off[st.id]:
                         continue
                     b.le(sum(b.work(st.id, i + k) for k in range(L + 1)), L, rule)
@@ -502,15 +545,41 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
 
 
 def solve(cfg: Config, time_limit: float = 20.0, workers: int = 8, seed: int = 1, relax_on_infeasible=True) -> SolveResult:
-    t0 = time.time()
+    """Share one CP-SAT search budget across the hard and optional relaxed attempts.
+
+    Building the models and formatting the reports are outside this budget.
+    Total elapsed time includes model construction. The time to the first
+    solution measures solver search only, including any infeasible attempt.
+    """
+    if not math.isfinite(time_limit) or time_limit <= 0:
+        raise ValueError("探索時間には正の有限な秒数を指定してください。")
+    if not isinstance(workers, int) or not 0 <= workers < 2**31:
+        raise ValueError("並列数には0以上の32ビット整数を指定してください。")
+    if not isinstance(seed, int) or not -(2**31) <= seed < 2**31:
+        raise ValueError("乱数シードには32ビット整数を指定してください。")
+
+    t0 = time.monotonic()
     res = _solve_once(cfg, time_limit, workers, seed, relax=False)
-    if res.status in ("INFEASIBLE",) and relax_on_infeasible:
-        r2 = _solve_once(cfg, time_limit, workers, seed, relax=True)
-        r2.relaxed = True
-        r2.notes.append("ハード制約をすべて同時には満たせませんでした。違反が最小になる案を出しています（違反一覧を確認してください）。")
-        r2.seconds = time.time() - t0
-        return r2
-    res.seconds = time.time() - t0
+    if res.status == "INFEASIBLE" and relax_on_infeasible:
+        # A timeout does not prove infeasibility. Only a proof can trigger
+        # a second search, and it must use only the remaining solver time.
+        remaining = time_limit - res.seconds
+        if remaining > 0:
+            initial = res
+            res = _solve_once(cfg, remaining, workers, seed, relax=True)
+            res.notes[:0] = initial.notes
+            if res.first_solution_seconds is not None:
+                res.first_solution_seconds += initial.seconds
+            res.relaxed = True
+            if res.roster is not None:
+                res.notes.append("必須条件をすべて同時に満たす解がなく、条件を緩和した参考案です。違反一覧を確認してください。")
+            else:
+                res.notes.append("必須条件を満たす解がなく、残り時間で参考案を作成できませんでした。")
+        else:
+            res.notes.append("必須条件を満たす解がなく、参考案を探す時間が残っていません。")
+    elif res.status == "UNKNOWN":
+        res.notes.append("時間内に解を確認できませんでした。実行可能性は未確定です。条件を変えず探索時間を延ばして再試行できます。")
+    res.seconds = time.monotonic() - t0
     return res
 
 
@@ -526,7 +595,7 @@ def _solve_once(cfg, time_limit, workers, seed, relax):
     st = s.Solve(b.m, cb)
     name = s.StatusName(st)
     if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return SolveResult(name, None, s.WallTime())
+        return SolveResult(name, None, s.WallTime(), notes=b.shortages if name == "INFEASIBLE" else [])
     roster = {}
     for p in cfg.staff:
         o = b.off[p.id]
@@ -544,8 +613,7 @@ class _FirstSolution(cp_model.CpSolverSolutionCallback):
     def __init__(self):
         super().__init__()
         self.first = None
-        self.t0 = time.time()
 
     def on_solution_callback(self):
         if self.first is None:
-            self.first = time.time() - self.t0
+            self.first = self.WallTime()

@@ -20,28 +20,36 @@ def cmd_solve(a):
     from .solver import solve
     cfg = load_config(a.ward)
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
-    print(f"勤務表を作成中… {cfg.ward} {cfg.year}年{cfg.month}月 職員{len(cfg.staff)}人 ルール{len(cfg.rules)}件（最大{a.time:g}秒）", file=sys.stderr)
-    r = solve(cfg, time_limit=a.time, workers=a.workers, seed=a.seed)
+    print(f"勤務表を作成中… {cfg.ward} {cfg.year}年{cfg.month}月 職員{len(cfg.staff)}人 ルール{len(cfg.rules)}件（探索時間は合計{a.time:g}秒まで）", file=sys.stderr)
+    r = solve(cfg, time_limit=a.time, workers=a.workers, seed=a.seed, relax_on_infeasible=not a.strict)
     if r.roster is None:
-        print(f"作成できませんでした（{r.status}）", file=sys.stderr)
+        print(f"作成できませんでした（{r.status}）。出力は更新していません。", file=sys.stderr)
+        for note in r.notes:
+            print(note, file=sys.stderr)
         return 2
     v = check(cfg, r.roster)
+    if a.strict and (r.relaxed or any(item.level == "hard" for item in v)):
+        print("必須条件の違反があるため、出力は更新していません。", file=sys.stderr)
+        return 1
+    out.mkdir(parents=True, exist_ok=True)
     xlsx, csv, report, result = (out / name for name in ("roster.xlsx", "roster.csv", "report.txt", "result.json"))
     with staged_reports([xlsx, csv, report, result], [Path(a.ward)]) as stage:
         write_xlsx(cfg, r.roster, stage[xlsx], v)
         write_csv(cfg, r.roster, stage[csv])
         rep = text_report(cfg, r.roster, v, title="自動作成した勤務表の検査")
-        stage[report].write_text(rep, encoding="utf-8")
+        warnings = "".join("注意: " + note + "\n" for note in r.notes)
+        stage[report].write_text(warnings + rep, encoding="utf-8")
         meta = {"status": r.status, "seconds": round(r.seconds, 2),
-                "first_solution_seconds": round(r.first_solution_seconds, 2) if r.first_solution_seconds else None,
-                "relaxed": r.relaxed, "violations": summarize(v), "fairness": {k: x for k, x in fairness(cfg, r.roster).items() if k != "staff"}}
+                "first_solution_seconds": round(r.first_solution_seconds, 2) if r.first_solution_seconds is not None else None,
+                "relaxed": r.relaxed, "strict": a.strict, "notes": r.notes,
+                "violations": summarize(v), "fairness": {k: x for k, x in fairness(cfg, r.roster).items() if k != "staff"}}
         stage[result].write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     for n in r.notes:
         print("注意: " + n)
     print(rep)
-    fs = f"{r.first_solution_seconds:.1f}秒で最初の案、" if r.first_solution_seconds else ""
-    print(f"\n完了: {fs}{r.seconds:.1f}秒で最良案（{r.status}）→ {out/'roster.xlsx'}, {out/'roster.csv'}")
+    fs = f"探索{r.first_solution_seconds:.1f}秒で最初の案、" if r.first_solution_seconds is not None else ""
+    label = "参考案" if r.relaxed else ("最適案" if r.status == "OPTIMAL" else "候補案")
+    print(f"\n完了: {fs}合計{r.seconds:.1f}秒で{label}（{r.status}）→ {out/'roster.xlsx'}, {out/'roster.csv'}")
     return 0 if summarize(v)["hard"] == 0 else 1
 
 
@@ -155,7 +163,8 @@ def main(argv=None):
     s = sp.add_parser("solve", help="勤務表を自動作成（Excel/CSV と検査レポートを出力）")
     s.add_argument("ward")
     s.add_argument("-o", "--out", default="out")
-    s.add_argument("--time", type=float, default=20.0, help="最大計算時間（秒）")
+    s.add_argument("--time", type=float, default=20.0, help="探索時間の合計上限（秒）。モデル準備と書き出しは別")
+    s.add_argument("--strict", action="store_true", help="必須条件を緩和せず、検査で必須の違反があれば保存しない")
     s.add_argument("--workers", type=int, default=8)
     s.add_argument("--seed", type=int, default=1)
     s.set_defaults(fn=cmd_solve)

@@ -147,10 +147,67 @@ def _norm(x) -> str:
 def _rows_from(path: Path):
     if path.suffix.lower() in (".xlsx", ".xlsm"):
         wb = load_workbook(path, data_only=True)
-        ws = wb["勤務表"] if "勤務表" in wb.sheetnames else wb.worksheets[0]
-        return [[_norm(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        try:
+            ws = wb["勤務表"] if "勤務表" in wb.sheetnames else wb.worksheets[0]
+            return [[_norm(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        finally:
+            wb.close()
     with open(path, encoding="utf-8-sig") as fh:
         return [[_norm(c) for c in row] for row in csv.reader(fh)]
+
+
+def _day(value: str, cfg: Config) -> tuple[int, int, int] | None:
+    if re.fullmatch(r"\d{1,2}日?", value):
+        return cfg.year, cfg.month, int(value.rstrip("日"))
+    if match := re.fullmatch(r"(\d{1,2})/(\d{1,2})", value):
+        return cfg.year, int(match[1]), int(match[2])
+    if match := re.fullmatch(r"(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?: 00:00:00)?", value):
+        return int(match[1]), int(match[3]), int(match[4])
+    return None
+
+
+def _header(rows, cfg: Config) -> tuple[int, dict[int, int]]:
+    for i, row in enumerate(rows[:15]):
+        dates = [(col, date) for col, cell in enumerate(row) if (date := _day(cell, cfg))]
+        if len(dates) < cfg.ndays:
+            continue
+        columns = {}
+        for col, (year, month, day) in dates:
+            if (year, month) != (cfg.year, cfg.month) or not 1 <= day <= cfg.ndays:
+                raise ValueError(f"{i+1}行{col+1}列の「{row[col]}」は{cfg.year}年{cfg.month}月の対象外です")
+            if day in columns:
+                raise ValueError(f"{i+1}行の{day}日が重複しています（{columns[day]+1}列と{col+1}列）")
+            columns[day] = col
+        # A sheet produced by write_xlsx has plain day numbers and a dated title in A1.
+        if i == 1 and rows[0] and (match := re.search(r"(\d{4})年(\d{1,2})月", rows[0][0])):
+            if (int(match[1]), int(match[2])) != (cfg.year, cfg.month):
+                raise ValueError(f"見出しの{match[0]}は{cfg.year}年{cfg.month}月の対象外です")
+        return i, columns
+    raise ValueError("日付（1〜末日）の見出し行が見つかりません")
+
+
+def _staff_index(cfg: Config) -> dict[str, set[str]]:
+    keys: dict[str, set[str]] = {}
+    for st in cfg.staff:
+        for label in (_norm(st.id), _norm(st.name).replace(" ", "")):
+            if label:
+                keys.setdefault(label, set()).add(st.id)
+    return keys
+
+
+def _staff_id(cells, keys, number):
+    candidates = None
+    for cell in cells:
+        matches = keys.get(cell, set()) | keys.get(cell.replace(" ", ""), set())
+        if matches:
+            candidates = matches if candidates is None else candidates & matches
+    if candidates is None:
+        return None
+    if not candidates:
+        raise ValueError(f"{number}行の職員IDと氏名が一致しません")
+    if len(candidates) > 1:
+        raise ValueError(f"{number}行の職員を特定できません。職員IDを併記してください")
+    return next(iter(candidates))
 
 
 def read_roster(cfg: Config, path) -> tuple[dict[str, list[str]], list[str]]:
@@ -165,41 +222,16 @@ def read_roster(cfg: Config, path) -> tuple[dict[str, list[str]], list[str]]:
     aliases = {_norm(k): v for k, v in (cfg.raw.get("aliases") or {}).items()}
     for code, sh in cfg.shifts.items():
         aliases.setdefault(_norm(sh.name), code)
-    header_i, daycol = None, {}
-    for i, row in enumerate(rows[:15]):
-        m = {}
-        for j, c in enumerate(row):
-            dnum = None
-            if re.fullmatch(r"\d{1,2}", c):
-                dnum = int(c)
-            elif re.fullmatch(r"\d{4}-\d{2}-\d{2}( 00:00:00)?", c):
-                dnum = int(c[8:10])
-            elif re.fullmatch(r"\d{1,2}/\d{1,2}", c):
-                dnum = int(c.split("/")[1])
-            elif re.fullmatch(r"\d{1,2}日", c):
-                dnum = int(c[:-1])
-            if dnum and 1 <= dnum <= n and dnum not in m:
-                m[dnum] = j
-        if len(m) >= n:
-            header_i, daycol = i, m
-            break
-    if header_i is None:
-        raise ValueError("日付（1〜末日）の見出し行が見つかりません")
-    keys = {}
-    for st in cfg.staff:
-        keys[_norm(st.id)] = st.id
-        keys[_norm(st.name)] = st.id
-        keys[_norm(st.name).replace(" ", "")] = st.id
+    header_i, daycol = _header(rows, cfg)
+    keys = _staff_index(cfg)
     roster, warns = {}, []
     first_day_col = min(daycol.values())
-    for row in rows[header_i + 1:]:
-        sid = None
-        for c in row[:first_day_col]:
-            if c in keys or c.replace(" ", "") in keys:
-                sid = keys.get(c) or keys.get(c.replace(" ", ""))
-                break
-        if not sid or sid in roster:
+    for number, row in enumerate(rows[header_i + 1:], header_i + 2):
+        sid = _staff_id(row[:first_day_col], keys, number)
+        if sid is None:
             continue
+        if sid in roster:
+            raise ValueError(f"{number}行の職員ID {sid} が重複しています")
         codes = []
         for d in range(1, n + 1):
             j = daycol[d]

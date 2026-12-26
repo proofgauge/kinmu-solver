@@ -113,3 +113,18 @@ def test_previous_month_tail_is_respected(demo_solution):
     demo_cfg, r, _ = demo_solution
     st = demo_cfg.staff_by_key("石川 由紀")
     assert r.roster[st.id][0] not in ("日", "深")
+
+
+def test_chain_reuse_respects_person_mode_and_cap(demo_cfg):
+    from kinmu.solver import _Builder
+
+    builder = _Builder(demo_cfg)
+    sid, other = (st.id for st in demo_cfg.staff[:2])
+    codes = demo_cfg.expand("@night")
+    cap = builder.T[sid]
+    chain = builder.chain_len(sid, codes, cap, "either")
+    assert builder.chain_len(sid, list(codes), cap, "either") is chain
+    assert builder.chain_len(sid, codes, cap, "through_ake") is not chain
+    assert builder.chain_len(sid, codes, cap + 1, "either") is not chain
+    assert builder.chain_len(other, codes, cap, "either") is not chain
+    assert builder.chain_len(sid, codes[:1], cap, "either") is not chain

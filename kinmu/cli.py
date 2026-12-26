@@ -44,7 +44,11 @@ def cmd_solve(a):
 
 def cmd_check(a):
     cfg = load_config(a.ward)
-    roster, warns = read_roster(cfg, a.roster)
+    try:
+        roster, warns = read_roster(cfg, a.roster)
+    except ValueError as exc:
+        print(f"勤務表を読み込めません: {exc}", file=sys.stderr)
+        return 2
     for w in warns:
         print("読み込み注意: " + w)
     if len(roster) < len(cfg.staff):

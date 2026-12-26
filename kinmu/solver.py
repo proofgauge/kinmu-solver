@@ -60,6 +60,7 @@ class _Builder:
                     raise ValueError(f"{st.name}: 前月末の勤務記号「{c}」が未定義です")
                 self.m.Add(self.x[st.id, i, c] == 1)
         self._w, self._n = {}, {}
+        self._chains = {}
 
     # ---- helpers
     def X(self, sid, i, c):
@@ -134,13 +135,16 @@ class _Builder:
         Consecutiveness follows `mode` (see checker.CHAIN_MODES); the chain's predecessor is the
         nearest earlier shift of `codes`, exactly like Timeline.chains in the checker.
         """
+        # Several limits can refer to the same sequence. Build its exact lengths once.
+        key = (sid, tuple(codes), cap, mode)
+        if key in self._chains:
+            return self._chains[key]
         cfg, m = self.cfg, self.m
         ake = [c for c, s in cfg.shifts.items() if not s.is_work and s.role == "ake"]
         K = 4
         r = []
         for i in range(self.T[sid]):
-            n = m.NewBoolVar("")
-            m.Add(n == self.anyof(sid, i, codes))
+            n = self.anyof_bool(sid, i, codes)
             ri = m.NewIntVar(0, cap, "")
             m.Add(ri == 0).OnlyEnforceIf(n.Not())
             links = []
@@ -151,7 +155,8 @@ class _Builder:
                 for c1 in codes:
                     for c2 in codes:
                         kind = self.link_info(c1, c2, k, codes, mode)
-                        if kind is None:
+                        # Without an 明け code this gap cannot link two nights.
+                        if kind is None or (kind == "ake" and not ake):
                             continue
                         lits = [self.x[sid, i, c1], self.x[sid, j, c2]]
                         L = m.NewBoolVar("")
@@ -160,7 +165,7 @@ class _Builder:
                         if kind == "static":
                             conds += [self.anyof_bool(sid, q, codes).Not() for q in between]
                         else:
-                            conds += [self.anyof_bool(sid, q, ake) for q in between] if ake else [self.false()]
+                            conds += [self.anyof_bool(sid, q, ake) for q in between]
                         m.AddBoolAnd(conds).OnlyEnforceIf(L)
                         m.AddBoolOr([c.Not() for c in conds] + [L])
                         m.Add(ri == r[j] + 1).OnlyEnforceIf(L)
@@ -170,6 +175,7 @@ class _Builder:
             m.AddBoolOr([n.Not()] + links + [first])
             m.Add(ri == 1).OnlyEnforceIf(first)
             r.append(ri)
+        self._chains[key] = r
         return r
 
     def anyof_bool(self, sid, i, codes):
@@ -181,11 +187,6 @@ class _Builder:
             self.m.Add(v == self.anyof(sid, i, codes))
             self._ab[key] = v
         return self._ab[key]
-
-    def false(self):
-        v = self.m.NewBoolVar("")
-        self.m.Add(v == 0)
-        return v
 
     def free_day(self, sid, i):
         """暦日の休日: no work on day i and the previous day's shift does not run past midnight."""
@@ -519,6 +520,8 @@ def _solve_once(cfg, time_limit, workers, seed, relax):
     s.parameters.max_time_in_seconds = time_limit
     s.parameters.num_workers = workers
     s.parameters.random_seed = seed
+    # Leave time for search on short roster runs. This changes search order only.
+    s.parameters.max_presolve_iterations = 1
     cb = _FirstSolution()
     st = s.Solve(b.m, cb)
     name = s.StatusName(st)

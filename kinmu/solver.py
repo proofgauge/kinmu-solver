@@ -72,6 +72,7 @@ class _Builder:
                 self.m.Add(self.x[st.id, i, c] == 1)
         self._w, self._n = {}, {}
         self._chains = {}
+        self._chain_limits = {}
         self.shortages: list[str] = []
 
     # ---- helpers
@@ -164,6 +165,22 @@ class _Builder:
             return "ake"
         return None
 
+    def shift_pairs(self, preceding, following, minimum_minutes):
+        """Precompute candidate gaps once per rule. None means adjacent days only."""
+        stop = max(self.T.values(), default=0) if minimum_minutes is not None else 2
+        pairs = []
+        for earlier in preceding:
+            for distance in range(1, stop):
+                later_codes = [
+                    later for later in following
+                    if minimum_minutes is None or _gap(self.cfg, earlier, later, distance) < minimum_minutes
+                ]
+                # For every pair the gap increases by exactly one day per step.
+                if not later_codes:
+                    break
+                pairs.extend((earlier, distance, later) for later in later_codes)
+        return pairs
+
     def chain_len(self, sid, codes, cap, mode=DEFAULT_CHAIN_MODE):
         """Exact integer length of the chain of `codes` ending at index i (0 if i is not in `codes`).
 
@@ -212,6 +229,16 @@ class _Builder:
             r.append(ri)
         self._chains[key] = r
         return r
+
+    def chain_at_least(self, length, threshold):
+        """Share exact complementary bounds across rules on the same day and chain."""
+        key = (length.Index(), threshold)
+        if key not in self._chain_limits:
+            reached = self.m.NewBoolVar("")
+            self.m.Add(length >= threshold).OnlyEnforceIf(reached)
+            self.m.Add(length < threshold).OnlyEnforceIf(reached.Not())
+            self._chain_limits[key] = reached
+        return self._chain_limits[key]
 
     def anyof_bool(self, sid, i, codes):
         key = (sid, i, tuple(codes))
@@ -310,17 +337,14 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
         if t == "min_rest_hours":
             need = rule["hours"] * 60
             W = cfg.work_codes
+            pairs = b.shift_pairs(W, W, need)
             for st in T:
                 for i in range(b.T[st.id]):
-                    for c1 in W:
-                        for k in range(1, 5):
-                            j = i + k
-                            if j >= b.T[st.id] or j < b.off[st.id]:
-                                continue
-                            for c2 in W:
-                                if _gap(cfg, c1, c2, k) < need:
-                                    b.forbid([b.X(st.id, i, c1), b.X(st.id, j, c2)], rule,
-                                             [b.work(st.id, q) for q in range(i + 1, j)])
+                    for c1, k, c2 in pairs:
+                        j = i + k
+                        if b.off[st.id] <= j < b.T[st.id]:
+                            b.forbid([b.X(st.id, i, c1), b.X(st.id, j, c2)], rule,
+                                     [b.work(st.id, q) for q in range(i + 1, j)])
         elif t == "max_consecutive_work_days":
             L = rule["days"]
             for st in T:
@@ -348,39 +372,37 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
             mode = rule.get("chain_mode", DEFAULT_CHAIN_MODE)
             need = rule["hours"] * 60 - rule.get("tolerance_minutes", 0)
             lo, hi = rule.get("min_block", 1), rule.get("max_block", 10**6)
-            W = cfg.work_codes
+            pairs = b.shift_pairs(codes, cfg.work_codes, need)
+            if not pairs:
+                continue
             for st in T:
                 n = b.T[st.id]
                 r = b.chain_len(st.id, codes, n, mode)
                 for i in range(n):
-                    inr = m.NewBoolVar("")
-                    ge_ = m.NewBoolVar("")
-                    le_ = m.NewBoolVar("")
-                    m.Add(r[i] >= lo).OnlyEnforceIf(ge_)
-                    m.Add(r[i] <= lo - 1).OnlyEnforceIf(ge_.Not())
-                    m.Add(r[i] <= min(hi, n)).OnlyEnforceIf(le_)
-                    m.Add(r[i] >= min(hi, n) + 1).OnlyEnforceIf(le_.Not())
-                    m.AddBoolAnd([ge_, le_]).OnlyEnforceIf(inr)
-                    m.AddBoolOr([ge_.Not(), le_.Not(), inr])
-                    for c1 in codes:
-                        for k in range(1, 6):
-                            j = i + k
-                            if j >= n or j < b.off[st.id]:
-                                continue
-                            for c2 in W:
-                                if _gap(cfg, c1, c2, k) >= need:
-                                    continue
-                                extra = [b.work(st.id, q) for q in range(i + 1, j)]
-                                if c2 in codes:
-                                    kind = b.link_info(c2, c1, k, codes, mode)
-                                    if kind == "static":
-                                        continue  # the chain simply continues with c2
-                                    if kind == "ake" and ake:
-                                        allake = m.NewBoolVar("")
-                                        for q in range(i + 1, j):
-                                            m.Add(b.anyof(st.id, q, ake) >= 1).OnlyEnforceIf(allake)
-                                        extra.append(allake)
-                                b.forbid([inr, b.X(st.id, i, c1), b.X(st.id, j, c2)], rule, extra)
+                    # The clause below requires a matching shift at i. Its chain
+                    # therefore has length 1..i+1, including any previous-month tail.
+                    if lo > i + 1 or hi < lo:
+                        continue
+                    bounds = []
+                    if lo > 1:
+                        bounds.append(b.chain_at_least(r[i], lo))
+                    if hi < i + 1:
+                        bounds.append(b.chain_at_least(r[i], hi + 1).Not())
+                    for c1, k, c2 in pairs:
+                        j = i + k
+                        if j >= n or j < b.off[st.id]:
+                            continue
+                        extra = [b.work(st.id, q) for q in range(i + 1, j)]
+                        if c2 in codes:
+                            kind = b.link_info(c2, c1, k, codes, mode)
+                            if kind == "static":
+                                continue  # the chain simply continues with c2
+                            if kind == "ake" and ake:
+                                allake = m.NewBoolVar("")
+                                for q in range(i + 1, j):
+                                    m.Add(b.anyof(st.id, q, ake) >= 1).OnlyEnforceIf(allake)
+                                extra.append(allake)
+                        b.forbid([*bounds, b.X(st.id, i, c1), b.X(st.id, j, c2)], rule, extra)
         elif t == "weekend_off":
             need = rule.get("min", 1)
             guard = rule.get("guard", DEFAULT_WEEKEND_GUARD)
@@ -438,17 +460,17 @@ def build(cfg: Config, relax_hard=False) -> _Builder:
             lim = rule.get("reset_hours", 48) * 60
             adjacent_only = rule.get("scope", DEFAULT_REVERSE_SCOPE) == "adjacent_days"
             W = [c for c in cfg.work_codes if cfg.shifts[c].role in roles]
+            pairs = [
+                (c1, k, c2) for c1, k, c2 in b.shift_pairs(W, W, None if adjacent_only else lim)
+                if is_reverse(cfg.shifts[c1], cfg.shifts[c2])
+            ]
             for st in T:
                 for i in range(b.T[st.id]):
-                    for k in range(1, 2 if adjacent_only else 5):
+                    for c1, k, c2 in pairs:
                         j = i + k
-                        if j >= b.T[st.id] or j < b.off[st.id]:
-                            continue
-                        for c1 in W:
-                            for c2 in W:
-                                if (adjacent_only or _gap(cfg, c1, c2, k) < lim) and is_reverse(cfg.shifts[c1], cfg.shifts[c2]):
-                                    b.forbid([b.X(st.id, i, c1), b.X(st.id, j, c2)], rule,
-                                             [b.work(st.id, q) for q in range(i + 1, j)])
+                        if b.off[st.id] <= j < b.T[st.id]:
+                            b.forbid([b.X(st.id, i, c1), b.X(st.id, j, c2)], rule,
+                                     [b.work(st.id, q) for q in range(i + 1, j)])
         elif t == "next_day_must_be":
             after, allowed = cfg.expand(rule["after"]), cfg.expand(rule["allowed"])
             for st in T:
@@ -585,7 +607,41 @@ def solve(cfg: Config, time_limit: float = 20.0, workers: int = 8, seed: int = 1
 
 def _solve_once(cfg, time_limit, workers, seed, relax):
     b = build(cfg, relax_hard=relax)
+    if relax or workers == 1 or not b.m.HasObjective():
+        return _search(b, time_limit, workers, seed)
+
+    # Reserve a bounded part of the existing budget for a first candidate.
+    # A single SAT worker avoids competing LP solves on constrained hosts.
+    initial = _search(b, min(3.0, time_limit / 3), 1, seed, first_only=True)
+    remaining = time_limit - initial.seconds
+    if initial.status not in ("UNKNOWN", "FEASIBLE") or remaining <= 0:
+        return initial
+    if initial.roster is not None:
+        for sid, row in initial.roster.items():
+            for day, code in enumerate(row, b.off[sid]):
+                b.m.AddHint(b.X(sid, day, code), 1)
+    final = _search(b, remaining, workers, seed)
+    if initial.roster is not None:
+        if final.status == "UNKNOWN" or (
+            final.status == "FEASIBLE" and final.objective > initial.objective
+        ):
+            initial.seconds += final.seconds
+            return initial
+        if final.roster is not None:
+            final.first_solution_seconds = initial.first_solution_seconds
+    elif final.first_solution_seconds is not None:
+        final.first_solution_seconds += initial.seconds
+    final.seconds += initial.seconds
+    return final
+
+
+def _search(b, time_limit, workers, seed, *, first_only=False):
+    cfg = b.cfg
     s = cp_model.CpSolver()
+    if first_only:
+        s.parameters.stop_after_first_solution = True
+        s.parameters.linearization_level = 0
+        s.parameters.cp_model_probing_level = 0
     s.parameters.max_time_in_seconds = time_limit
     s.parameters.num_workers = workers
     s.parameters.random_seed = seed

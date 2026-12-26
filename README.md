@@ -189,3 +189,13 @@ So Grok does the part only a language model can do: understand a nurse manager's
 **Interpretations are explicit, sourced and switchable.** No nurse manager or labor consultant has reviewed this, so instead of asking users to trust our reading of the guideline we checked each ambiguous point against public material (JNA's FAQ for roster makers via the Internet Archive, the MHLW notice and its Q&A) and recorded the opened URL plus a verbatim quote in `docs/interpretations.yaml` (a test verifies every quote). Where the sources contradicted our first reading we fixed the default (the weekend rule). Where they confirmed it we cite it. Where they were silent (for example whether two nights separated only by a day-off-after-night count as consecutive in a 2-shift roster) the rule has a documented option and the default is the stricter reading. The README table lists which rules are verbatim and which are interpretations, and how to switch each. Field practice reports are welcome as GitHub issues (template in `.github/ISSUE_TEMPLATE/`).
 
 **Not legal advice.** See the limitations section above. MIT licensed. All demo data is fictional.
+
+## 出力の更新と入力エラー
+
+`kinmu check` では勤務表・設定ファイル・検査結果の Excel・JSON にそれぞれ別のパスを指定してください。
+勤務記号が空欄または未定義の場合は、該当する職員と日付を表示して終了コード 2 で停止します。
+不完全な勤務表から公平性や労働時間を計算しません。Excel 内の職員名や根拠欄は文字列として出力します。
+
+`check` と `solve` の CLI は、一式を作成できてからファイルを順に置き換えます。書き込みに失敗すると以前のファイルに戻します。
+出力先には新旧のファイルを置ける空き容量が必要です。電源断や復元中の再障害には対応していません。
+複数の処理で同じ出力先を使わず、完了後に出力を開いてください。

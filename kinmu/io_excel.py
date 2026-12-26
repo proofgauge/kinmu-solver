@@ -126,6 +126,13 @@ def write_xlsx(cfg: Config, roster, path, violations: list[Violation] | None = N
                    b.get("section", r.get("text", "")), b.get("quote", ""), src.get("url", "")])
     for col, w in zip("ABCDEFG", (26, 22, 6, 10, 50, 60, 50)):
         rs.column_dimensions[col].width = w
+    # This workbook contains precomputed totals. Values such as staff labels
+    # and source notes must never be interpreted as formulas or Excel errors.
+    for sheet in wb:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.data_type in {"f", "e"} and isinstance(cell.value, str):
+                    cell.data_type = "s"
     wb.save(path)
 
 

@@ -64,6 +64,9 @@ class _State:
 
 def _payload(cfg, roster, seconds=None):
     vs = check(cfg, roster)
+    problems = [v.message for v in vs if v.rule_id == "structure"]
+    if problems:
+        raise ValueError("勤務記号を確認してください: " + " / ".join(problems))
     bad = {}
     for v in vs:
         if v.level == "hard" and v.staff and len(v.days) <= 10:
@@ -116,6 +119,8 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(n) if n else b""
         with _State.lock:
+            if self.path in ("/solve", "/check"):
+                _State.last_xlsx = None
             if self.path == "/solve":
                 r = solve(cfg, time_limit=15)
                 if r.roster is None:

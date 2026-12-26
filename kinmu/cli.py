@@ -10,6 +10,7 @@ import yaml
 
 from . import __version__
 from .checker import check
+from .delivery import staged_reports
 from .io_excel import read_roster, write_csv, write_xlsx
 from .model import load_config
 from .report import fairness, summarize, text_report
@@ -26,14 +27,16 @@ def cmd_solve(a):
         print(f"作成できませんでした（{r.status}）", file=sys.stderr)
         return 2
     v = check(cfg, r.roster)
-    write_xlsx(cfg, r.roster, out / "roster.xlsx", v)
-    write_csv(cfg, r.roster, out / "roster.csv")
-    rep = text_report(cfg, r.roster, v, title="自動作成した勤務表の検査")
-    (out / "report.txt").write_text(rep, encoding="utf-8")
-    meta = {"status": r.status, "seconds": round(r.seconds, 2),
-            "first_solution_seconds": round(r.first_solution_seconds, 2) if r.first_solution_seconds else None,
-            "relaxed": r.relaxed, "violations": summarize(v), "fairness": {k: x for k, x in fairness(cfg, r.roster).items() if k != "staff"}}
-    (out / "result.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    xlsx, csv, report, result = (out / name for name in ("roster.xlsx", "roster.csv", "report.txt", "result.json"))
+    with staged_reports([xlsx, csv, report, result], [Path(a.ward)]) as stage:
+        write_xlsx(cfg, r.roster, stage[xlsx], v)
+        write_csv(cfg, r.roster, stage[csv])
+        rep = text_report(cfg, r.roster, v, title="自動作成した勤務表の検査")
+        stage[report].write_text(rep, encoding="utf-8")
+        meta = {"status": r.status, "seconds": round(r.seconds, 2),
+                "first_solution_seconds": round(r.first_solution_seconds, 2) if r.first_solution_seconds else None,
+                "relaxed": r.relaxed, "violations": summarize(v), "fairness": {k: x for k, x in fairness(cfg, r.roster).items() if k != "staff"}}
+        stage[result].write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     for n in r.notes:
         print("注意: " + n)
     print(rep)
@@ -55,12 +58,22 @@ def cmd_check(a):
         print("名簿の全員分が見つからないため検査できません。")
         return 2
     v = check(cfg, roster)
+    problems = [item.message for item in v if item.rule_id == "structure"]
+    if problems:
+        print("勤務記号を確認してください。検査結果は更新していません。", file=sys.stderr)
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 2
     print(text_report(cfg, roster, v, title=f"勤務表チェック（{Path(a.roster).name}）"))
+    targets = [Path(path) for path in (a.out, a.json) if path]
+    with staged_reports(targets, [Path(a.ward), Path(a.roster)]) as stage:
+        if a.out:
+            write_xlsx(cfg, roster, stage[Path(a.out)], v, title="（検査結果つき）")
+        if a.json:
+            data = json.dumps([x.as_dict(cfg) for x in v], ensure_ascii=False, indent=2)
+            stage[Path(a.json)].write_text(data, encoding="utf-8")
     if a.out:
-        write_xlsx(cfg, roster, a.out, v, title="（検査結果つき）")
         print(f"\n検査結果つきExcel: {a.out}（違反のセルは赤字、コメントに理由）")
-    if a.json:
-        Path(a.json).write_text(json.dumps([x.as_dict(cfg) for x in v], ensure_ascii=False, indent=2), encoding="utf-8")
     return 0 if summarize(v)["hard"] == 0 else 1
 
 
@@ -175,7 +188,13 @@ def main(argv=None):
     w.add_argument("--port", type=int, default=8765)
     w.set_defaults(fn=cmd_serve)
     a = p.parse_args(argv)
-    return a.fn(a)
+    try:
+        return a.fn(a)
+    except (ValueError, OSError) as exc:
+        if a.fn not in (cmd_check, cmd_solve):
+            raise
+        print(f"勤務表を処理できません: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

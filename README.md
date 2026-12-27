@@ -64,7 +64,8 @@ kinmu solve examples/demo_ward/ward.yaml --strict --time 20 -o reviewed
 Web 画面では「必須条件を緩和しない」を選びます。どちらも未指定時は、必須条件を同時に満たせないと証明された場合に限り、残り時間で条件を緩和した参考案を探します。
 
 `--time` は通常探索と緩和探索で共有する秒数です。モデルの準備、事後検査、保存に要する時間は別です。
-並列で希望や公平性を最適化するときは、制限時間の3分の1と3秒の短い方を上限に、まず1つの探索で必須条件を満たす候補を探します。
+並列で希望や公平性を最適化するときは、まず1つの探索で必須条件を満たす候補を探します。
+初回の時間配分は、制限時間の3分の1と3秒の短い方が基本です。モデルを組み立てるのに時間がかかった場合は、探索の準備を繰り返す負担を減らすため、組み立て時間の5倍まで配分を増やします。初回の配分は制限時間の90%が上限です。実際に使った探索時間だけを差し引くので、候補が早く出れば残りを改善に回せます。
 候補が出た場合はその割り当てを次の探索のヒントに使い、残り時間で改善します。後半の探索が時間切れになったり、評価が悪化したりした場合は最初の候補を残します。
 初回で解が確定した場合や、並列数が1の場合、目的関数がない場合、緩和した参考案の探索では段階を分けません。
 同じ勤務区分の必要人数が割当上限を超える場合は、延べ人数の不足を報告します。個別の上限で判断できない条件は通常の探索で確認します。
@@ -201,7 +202,7 @@ kinmu solve examples\demo_ward\ward.yaml -o result
 **The problem.** In Japan, a head nurse or care-home manager builds the shift roster by hand each month. That means 3 to 15 hours in Excel, solving requested days off, night quotas, rookie–veteran pairing and labor-law rest rules by eye. Commercial tools are pricey. The free ones are closed web apps or need a terminal and a TOML file. Nothing open lets a non-engineer type rules in plain language and get a roster that is **provably checked against cited rules**.
 
 **What kinmu-solver does**
-- **Solve:** a full month for a 22-nurse, 3-shift ward in **~3 seconds to the first plan with zero hard violations**. Optimisation for fairness continues to a time limit (20 s in the demo). Google OR-Tools CP-SAT, Apache-2.0.
+- **Solve** a full month for a 22-nurse, 3-shift ward with Google OR-Tools CP-SAT (Apache-2.0). The demo shares a 20-second search budget between finding a feasible plan and improving it. Model construction and report generation take additional time. On busy hosts the first pass can use up to 90% of the budget. A timeout without a plan leaves feasibility undecided.
 - **Check:** lints *any* roster (hand-made Excel, another vendor's export) against the same rules, in plain Japanese, with the violating cells marked in red. In the demo it catches all 10 seeded hand-edit mistakes plus their knock-on effects.
 - **Cited presets:** every built-in rule quotes the exact clause it comes from: the Japanese Nursing Association 2013 night-shift guideline, the Labor Standards Act (e-Gov) and the MHLW reimbursement notice. Each is labelled *law*, *reimbursement* or *guideline (recommendation)*. A test asserts each quote appears verbatim in the source text.
 - **Fairness report:** spread of nights, weekend work and honoured requests per person.
@@ -225,6 +226,14 @@ So Grok does the part only a language model can do: understand a nurse manager's
 ## 出力の更新と入力エラー
 
 `kinmu check` では勤務表・設定ファイル・検査結果の Excel・JSON にそれぞれ別のパスを指定してください。
+`check` と `solve` は、設定の `include` から読み込んだファイルも保護します。例えば `include: [policies/result.json]` の場合、`check --json policies/result.json` と `solve -o policies` は終了コード 2 で止まり、既存の設定と結果を維持します。
+
+```sh
+kinmu check ward.yaml roster.csv -o reports/checked.xlsx --json reports/issues.json
+```
+
+`check` の `-o` には `.xlsx`、`--json` には `.json` を指定してください。拡張子の大文字・小文字は区別しません。既存のスクリプト向けに拡張子のない出力名も使えます。`.csv` や `.xlsm` の入力を検査した場合も、結果の表は `.xlsx` 形式です。
+
 勤務記号が空欄または未定義の場合は、該当する職員と日付を表示して終了コード 2 で停止します。
 不完全な勤務表から公平性や労働時間を計算しません。Excel 内の職員名や根拠欄は文字列として出力します。
 

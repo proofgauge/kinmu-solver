@@ -605,14 +605,26 @@ def solve(cfg: Config, time_limit: float = 20.0, workers: int = 8, seed: int = 1
     return res
 
 
+def _candidate_budget(time_limit: float, build_seconds: float) -> float:
+    """Bound the first pass without changing the shared CP-SAT time limit."""
+    base = min(3.0, time_limit / 3)
+    # On costly models, restarting immediately after presolve can pay most
+    # of that cost twice. Build time is a local estimate of the setup cost.
+    # Keep at least 10% of the requested budget for the parallel fallback.
+    return min(0.9 * time_limit, max(base, 5.0 * build_seconds))
+
+
 def _solve_once(cfg, time_limit, workers, seed, relax):
+    start = time.monotonic()
     b = build(cfg, relax_hard=relax)
+    build_seconds = time.monotonic() - start
     if relax or workers == 1 or not b.m.HasObjective():
         return _search(b, time_limit, workers, seed)
 
     # Reserve a bounded part of the existing budget for a first candidate.
     # A single SAT worker avoids competing LP solves on constrained hosts.
-    initial = _search(b, min(3.0, time_limit / 3), 1, seed, first_only=True)
+    first_limit = _candidate_budget(time_limit, build_seconds)
+    initial = _search(b, first_limit, 1, seed, first_only=True)
     remaining = time_limit - initial.seconds
     if initial.status not in ("UNKNOWN", "FEASIBLE") or remaining <= 0:
         return initial

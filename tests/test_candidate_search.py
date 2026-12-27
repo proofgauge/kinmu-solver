@@ -81,3 +81,32 @@ def test_never_launch_with_nonpositive_remaining_time(monkeypatch):
     first = SolveResult("UNKNOWN", None, 0.02)
     r, calls, hints = simulate(monkeypatch, first, limit=0.01)
     assert r is first and len(calls) == 1 and not hints
+
+
+@pytest.mark.parametrize(
+    "limit,setup,first_limit",
+    [(6, 0.1, 2), (60, 0.2, 3), (12, 1, 5), (8, 4, 7.2), (0.05, 1, 0.045)],
+)
+def test_costly_setup_keeps_time_for_a_second_pass(monkeypatch, limit, setup, first_limit):
+    ticks = iter([0.0, setup])
+    monkeypatch.setattr(solver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    first = SolveResult("UNKNOWN", None, first_limit)
+    second = SolveResult("UNKNOWN", None, limit - first_limit)
+    result, calls, hints = simulate(monkeypatch, first, second, limit=limit)
+    assert calls[0] == (pytest.approx(first_limit), 1, 17, True)
+    assert calls[1] == (pytest.approx(limit - first_limit), 8, 17, False)
+    assert sum(call[0] for call in calls) == pytest.approx(limit)
+    assert result.seconds == pytest.approx(limit)
+    assert not hints and not result.relaxed
+
+
+def test_costly_setup_returns_unused_time_and_retains_candidate(monkeypatch):
+    ticks = iter([40.0, 42.0])
+    monkeypatch.setattr(solver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    first = SolveResult("FEASIBLE", {"A": ["M"]}, 4.75, 19, 4.5)
+    last = SolveResult("UNKNOWN", None, 3.25)
+    result, calls, hints = simulate(monkeypatch, first, last, limit=8)
+    assert calls == [(7.2, 1, 17, True), (3.25, 8, 17, False)]
+    assert result.roster == {"A": ["M"]} and result.objective == 19
+    assert result.first_solution_seconds == 4.5 and result.seconds == 8
+    assert hints == [(("A", 2, "M"), 1)]

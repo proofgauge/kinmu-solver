@@ -10,16 +10,21 @@ import yaml
 
 from . import __version__
 from .checker import check
-from .delivery import staged_reports
+from .delivery import staged_reports, validate_paths
 from .io_excel import read_roster, write_csv, write_xlsx
 from .model import load_config
 from .report import fairness, summarize, text_report
 
 
 def cmd_solve(a):
-    from .solver import solve
     cfg = load_config(a.ward)
     out = Path(a.out)
+    xlsx, csv, report, result = (out / name for name in ("roster.xlsx", "roster.csv", "report.txt", "result.json"))
+    targets = [xlsx, csv, report, result]
+    sources = [Path(a.ward), *cfg.include_files]
+    validate_paths(targets, sources)
+    from .solver import solve
+
     print(f"勤務表を作成中… {cfg.ward} {cfg.year}年{cfg.month}月 職員{len(cfg.staff)}人 ルール{len(cfg.rules)}件（探索時間は合計{a.time:g}秒まで）", file=sys.stderr)
     r = solve(cfg, time_limit=a.time, workers=a.workers, seed=a.seed, relax_on_infeasible=not a.strict)
     if r.roster is None:
@@ -31,9 +36,7 @@ def cmd_solve(a):
     if a.strict and (r.relaxed or any(item.level == "hard" for item in v)):
         print("必須条件の違反があるため、出力は更新していません。", file=sys.stderr)
         return 1
-    out.mkdir(parents=True, exist_ok=True)
-    xlsx, csv, report, result = (out / name for name in ("roster.xlsx", "roster.csv", "report.txt", "result.json"))
-    with staged_reports([xlsx, csv, report, result], [Path(a.ward)]) as stage:
+    with staged_reports(targets, sources) as stage:
         write_xlsx(cfg, r.roster, stage[xlsx], v)
         write_csv(cfg, r.roster, stage[csv])
         rep = text_report(cfg, r.roster, v, title="自動作成した勤務表の検査")
@@ -55,6 +58,12 @@ def cmd_solve(a):
 
 def cmd_check(a):
     cfg = load_config(a.ward)
+    for option, name, suffix in (("--out", a.out, ".xlsx"), ("--json", a.json, ".json")):
+        if name and Path(name).suffix.lower() not in ("", suffix):
+            raise ValueError(f"{option} の出力には {suffix} を指定してください: {name}")
+    targets = [Path(path) for path in (a.out, a.json) if path]
+    sources = [Path(a.ward), Path(a.roster), *cfg.include_files]
+    validate_paths(targets, sources)
     try:
         roster, warns = read_roster(cfg, a.roster)
     except ValueError as exc:
@@ -73,8 +82,7 @@ def cmd_check(a):
             print(problem, file=sys.stderr)
         return 2
     print(text_report(cfg, roster, v, title=f"勤務表チェック（{Path(a.roster).name}）"))
-    targets = [Path(path) for path in (a.out, a.json) if path]
-    with staged_reports(targets, [Path(a.ward), Path(a.roster)]) as stage:
+    with staged_reports(targets, sources) as stage:
         if a.out:
             write_xlsx(cfg, roster, stage[Path(a.out)], v, title="（検査結果つき）")
         if a.json:
@@ -171,8 +179,8 @@ def main(argv=None):
     c = sp.add_parser("check", help="既存の勤務表（xlsx/CSV、どのツールで作ったものでも）を検査")
     c.add_argument("ward")
     c.add_argument("roster")
-    c.add_argument("-o", "--out", help="検査結果つきExcelの出力先")
-    c.add_argument("--json", help="違反一覧をJSONで出力")
+    c.add_argument("-o", "--out", help="検査結果つきExcelの出力先（.xlsx）")
+    c.add_argument("--json", help="違反一覧をJSONで出力（.json）")
     c.set_defaults(fn=cmd_check)
     v = sp.add_parser("validate-rules", help="ルールYAMLをスキーマと名簿で検証（Grokが書いたルールの検品）")
     v.add_argument("rules")

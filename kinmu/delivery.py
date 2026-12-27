@@ -13,7 +13,7 @@ def _same(a: Path, b: Path) -> bool:
     return a.resolve() == b.resolve() or (a.exists() and b.exists() and a.samefile(b))
 
 
-def _validate(targets: list[Path], sources: list[Path]) -> None:
+def validate_paths(targets: list[Path], sources: list[Path]) -> None:
     for index, target in enumerate(targets):
         if target.is_symlink() or (target.exists() and not target.is_file()):
             raise ValueError(f"通常のファイルを出力先に指定してください: {target}")
@@ -26,7 +26,7 @@ def staged_reports(
     targets: list[Path], sources: list[Path]
 ) -> Iterator[dict[Path, Path]]:
     """Use sibling staging directories even if reports live on separate disks."""
-    _validate(targets, sources)
+    validate_paths(targets, sources)
     staged: dict[Path, Path] = {}
     backups: dict[Path, Path] = {}
     with ExitStack() as stack:
@@ -35,7 +35,7 @@ def staged_reports(
             folder = Path(stack.enter_context(TemporaryDirectory(dir=target.parent, prefix=".kinmu-")))
             staged[target] = folder / ("new" + target.suffix)
         yield staged
-        _validate(targets, sources)
+        validate_paths(targets, sources)
         for target, prepared in staged.items():
             if not prepared.is_file() or not prepared.stat().st_size:
                 raise OSError(f"出力を作成できませんでした: {target}")

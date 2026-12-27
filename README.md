@@ -26,7 +26,7 @@ $ kinmu solve examples/demo_ward/ward.yaml -o result
   夜勤回数をできるだけ均等に: 最少7〜最多8（差1、平均7.12、対象17人）
   土日祝の勤務をできるだけ均等に: 最少7〜最多8（差1、対象19人）
   希望の反映: 68/68件（必須の希望 46/46件）
-完了: 2.5秒で最初の案、20.8秒で最良案（FEASIBLE）→ result/roster.xlsx, result/roster.csv
+完了: 探索2.5秒で最初の案、合計20.8秒で候補案（FEASIBLE）→ result/roster.xlsx, result/roster.csv
 ```
 
 手作業で直した「よくある間違い」入りの表を検査すると（[examples/demo_ward/handmade_roster.xlsx](examples/demo_ward/handmade_roster.xlsx)）:
@@ -52,6 +52,47 @@ $ kinmu check examples/demo_ward/ward.yaml examples/demo_ward/handmade_roster.xl
 ![手作りの表の検査結果](docs/img/check.png)
 
 ローカルのWeb画面: `kinmu serve examples/demo_ward/ward.yaml` → http://127.0.0.1:8765
+
+## 必須条件を満たす候補だけを保存する
+
+```sh
+kinmu solve examples/demo_ward/ward.yaml --strict --time 20 -o reviewed
+```
+
+`--strict` では必須条件を緩和しません。解が見つかった後に独立した検査を行い、必須条件の違反があれば終了コード 1 で停止します。
+候補を作れなかった場合は終了コード 2 です。どちらの場合も以前の出力を更新しません。自動処理では終了コード 0 を確認してから新しいファイルを使ってください。
+Web 画面では「必須条件を緩和しない」を選びます。どちらも未指定時は、必須条件を同時に満たせないと証明された場合に限り、残り時間で条件を緩和した参考案を探します。
+
+`--time` は通常探索と緩和探索で共有する秒数です。モデルの準備、事後検査、保存に要する時間は別です。
+並列で希望や公平性を最適化するときは、まず1つの探索で必須条件を満たす候補を探します。
+初回の時間配分は、制限時間の3分の1と3秒の短い方が基本です。モデルを組み立てるのに時間がかかった場合は、探索の準備を繰り返す負担を減らすため、組み立て時間の5倍まで配分を増やします。初回の配分は制限時間の90%が上限です。実際に使った探索時間だけを差し引くので、候補が早く出れば残りを改善に回せます。
+候補が出た場合はその割り当てを次の探索のヒントに使い、残り時間で改善します。後半の探索が時間切れになったり、評価が悪化したりした場合は最初の候補を残します。
+初回で解が確定した場合や、並列数が1の場合、目的関数がない場合、緩和した参考案の探索では段階を分けません。
+同じ勤務区分の必要人数が割当上限を超える場合は、延べ人数の不足を報告します。個別の上限で判断できない条件は通常の探索で確認します。
+結果の `first_solution_seconds` は最初の案が出るまでの探索時間、`seconds` はモデルの準備を含めた計算時間です。
+`UNKNOWN` は実行可能性が未確定です。混雑時には計算が間に合わない場合があります。必須条件を維持したまま時間を延ばして再実行できます。
+`FEASIBLE` の候補は最適性が未確定です。結果には担当者による確認が必要です。
+
+勤務の間隔は終了時刻から次の開始時刻までで判定します。たとえば1日の24時に勤務が終わり、
+7日の8時に再開する場合の間隔は128時間です。必要な休息が128時間なら条件を満たし、
+129時間なら不足します。月初の判定には、前月末の勤務と休日を必要な日数分だけ
+`prev_month_tail` に入力してください。未入力の月の勤務状況は推定しません。
+
+勤務間隔と連続勤務後の休息は設定できる400時間まで、逆循環の `within_reset` は168時間まで、
+勤務帯の開始・終了時刻に応じて対象になる組み合わせを求めます。`adjacent_days` は隣り合う日だけが対象です。
+長い間隔の設定を使っていた場合は保管済みの表も `kinmu check` で再検査してください。
+旧版の自動作成は4日または5日より先の一部の組み合わせを見落としていました。
+
+画面で検査できる Excel / CSV の上限は 8 MiB です。同じサーバーの別タブでも次の作成や検査を始めると、前の結果のダウンロードは失効します。
+検査結果の `download` に含まれる固有のアドレスから、その結果に対応する Excel だけを取得できます。固定の `/download` は廃止しました。
+
+## 検査前の取り違え防止
+
+日付の列は1日から月末まで各1列です。列順は自由です。年月日（例 `2027-01-02`、`2027/1/2`、Excelの日付）、月日（`1/2`）、日だけ（`2`、`2日`）を読めます。省略した年や月は設定ファイルの値を使います。日だけの表では年月を検証できないため、他のツールから取り込む場合は年月日を推奨します。本ツールのExcel出力は1行目の年月も照合します。
+
+日付列の左に職員IDか氏名を入れてください。同姓同名にはIDが必要です。日付の重複や対象月違い、名簿にある別の人のIDと氏名の組み合わせ、同じ職員の重複行を検出すると、`kinmu check` は理由を表示して終了コード2で止まり、結果を上書きしません。
+
+同じ職員・時間範囲・勤務帯・連続の数え方を使う制約は、連続日数の計算を共有します。「明け」のない勤務体系では、明けを挟む場合だけに必要な変数は作りません。サンプル病棟で、探索前の変数が67,135個から15,754個になりました（OR-Tools 9.15）。前処理の反復を1回に設定しています。探索順が変わるため、同じ設定でも出力する勤務表や目的関数値は変わり得ます。制限時間内の解を保証するものではありません。
 
 ## 使い方
 
@@ -161,7 +202,7 @@ kinmu solve examples\demo_ward\ward.yaml -o result
 **The problem.** In Japan, a head nurse or care-home manager builds the shift roster by hand each month. That means 3 to 15 hours in Excel, solving requested days off, night quotas, rookie–veteran pairing and labor-law rest rules by eye. Commercial tools are pricey. The free ones are closed web apps or need a terminal and a TOML file. Nothing open lets a non-engineer type rules in plain language and get a roster that is **provably checked against cited rules**.
 
 **What kinmu-solver does**
-- **Solve:** a full month for a 22-nurse, 3-shift ward in **~3 seconds to the first plan with zero hard violations**. Optimisation for fairness continues to a time limit (20 s in the demo). Google OR-Tools CP-SAT, Apache-2.0.
+- **Solve** a full month for a 22-nurse, 3-shift ward with Google OR-Tools CP-SAT (Apache-2.0). The demo shares a 20-second search budget between finding a feasible plan and improving it. Model construction and report generation take additional time. On busy hosts the first pass can use up to 90% of the budget. A timeout without a plan leaves feasibility undecided.
 - **Check:** lints *any* roster (hand-made Excel, another vendor's export) against the same rules, in plain Japanese, with the violating cells marked in red. In the demo it catches all 10 seeded hand-edit mistakes plus their knock-on effects.
 - **Cited presets:** every built-in rule quotes the exact clause it comes from: the Japanese Nursing Association 2013 night-shift guideline, the Labor Standards Act (e-Gov) and the MHLW reimbursement notice. Each is labelled *law*, *reimbursement* or *guideline (recommendation)*. A test asserts each quote appears verbatim in the source text.
 - **Fairness report:** spread of nights, weekend work and honoured requests per person.
@@ -181,3 +222,21 @@ So Grok does the part only a language model can do: understand a nurse manager's
 **Interpretations are explicit, sourced and switchable.** No nurse manager or labor consultant has reviewed this, so instead of asking users to trust our reading of the guideline we checked each ambiguous point against public material (JNA's FAQ for roster makers via the Internet Archive, the MHLW notice and its Q&A) and recorded the opened URL plus a verbatim quote in `docs/interpretations.yaml` (a test verifies every quote). Where the sources contradicted our first reading we fixed the default (the weekend rule). Where they confirmed it we cite it. Where they were silent (for example whether two nights separated only by a day-off-after-night count as consecutive in a 2-shift roster) the rule has a documented option and the default is the stricter reading. The README table lists which rules are verbatim and which are interpretations, and how to switch each. Field practice reports are welcome as GitHub issues (template in `.github/ISSUE_TEMPLATE/`).
 
 **Not legal advice.** See the limitations section above. MIT licensed. All demo data is fictional.
+
+## 出力の更新と入力エラー
+
+`kinmu check` では勤務表・設定ファイル・検査結果の Excel・JSON にそれぞれ別のパスを指定してください。
+`check` と `solve` は、設定の `include` から読み込んだファイルも保護します。例えば `include: [policies/result.json]` の場合、`check --json policies/result.json` と `solve -o policies` は終了コード 2 で止まり、既存の設定と結果を維持します。
+
+```sh
+kinmu check ward.yaml roster.csv -o reports/checked.xlsx --json reports/issues.json
+```
+
+`check` の `-o` には `.xlsx`、`--json` には `.json` を指定してください。拡張子の大文字・小文字は区別しません。既存のスクリプト向けに拡張子のない出力名も使えます。`.csv` や `.xlsm` の入力を検査した場合も、結果の表は `.xlsx` 形式です。
+
+勤務記号が空欄または未定義の場合は、該当する職員と日付を表示して終了コード 2 で停止します。
+不完全な勤務表から公平性や労働時間を計算しません。Excel 内の職員名や根拠欄は文字列として出力します。
+
+`check` と `solve` の CLI は、一式を作成できてからファイルを順に置き換えます。書き込みに失敗すると以前のファイルに戻します。
+出力先には新旧のファイルを置ける空き容量が必要です。電源断や復元中の再障害には対応していません。
+複数の処理で同じ出力先を使わず、完了後に出力を開いてください。

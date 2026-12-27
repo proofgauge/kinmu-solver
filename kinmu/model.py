@@ -85,6 +85,7 @@ class Config:
     holidays: set[dt.date]
     sources: dict[str, dict]
     raw: dict
+    include_files: tuple[Path, ...] = field(default=(), repr=False, compare=False)
 
     # ---- calendar
     @property
@@ -193,11 +194,14 @@ def build_config(raw: dict, base_dir: Path | None = None) -> Config:
     # includes: preset rule files
     rules: list[dict] = []
     sources: dict[str, dict] = {}
+    include_files = []
     for inc in raw.get("include", []) or []:
         p = Path(inc)
         if not p.is_absolute():
             cand = (base_dir or Path.cwd()) / p
             p = cand if cand.exists() else Path(__file__).parent / "presets" / p.name
+        # Remember the file actually read, including the bundled preset fallback.
+        include_files.append(p.resolve(strict=True))
         data = yaml.safe_load(p.read_text(encoding="utf-8"))
         sources.update(data.get("sources", {}) or {})
         rules += data.get("rules", []) or []
@@ -255,7 +259,7 @@ def build_config(raw: dict, base_dir: Path | None = None) -> Config:
     return Config(
         ward=raw.get("ward", "病棟"), year=y, month=m, shifts=shifts, staff=staff,
         coverage=raw.get("coverage", []) or [], rules=merged, holidays=load_holidays(raw),
-        sources=sources, raw=raw,
+        sources=sources, raw=raw, include_files=tuple(include_files),
     )
 
 
